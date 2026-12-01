@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AskMyBank — Help Centre</title>
+<style>
+  :root {
+    --red: #d5121e; --red-dark: #a80d17; --red-soft: #fdecee; --ink: #1f1f1f; --ink-2: #555; --ink-3: #888;
+    --line: #e6e6e6; --bg: #f7f7f7; --ok: #1d7a46; --ok-soft: #e7f5ec; --warn: #9a5b00; --warn-soft: #fff4e0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, "Segoe UI", Arial, sans-serif; color: var(--ink); background: var(--bg); font-size: 15px; }
+  a { color: var(--red); }
+  .ribbon { background: #222; color: #ddd; font-size: 12px; text-align: center; padding: 6px 16px; }
+  .ribbon b { color: #fff; }
+  header { background: #fff; border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1040px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
+  .logo b { font-size: 19px; letter-spacing: -.3px; }
+  .logo small { display: block; font-size: 11px; color: var(--ink-3); font-weight: 500; letter-spacing: .3px; }
+  .bar nav { display: flex; gap: 2px; margin-left: auto; font-size: 13px; overflow-x: auto; }
+  .bar nav a { color: var(--ink-2); text-decoration: none; padding: 6px 10px; border-radius: 6px; white-space: nowrap; }
+  .bar nav a:hover { background: #f2f2f2; color: var(--ink); }
+  .who { font-size: 13px; color: var(--ink-2); display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--red-soft); color: var(--red); display: grid; place-items: center; font-weight: 700; font-size: 12px; }
+  .hero { background: var(--red); color: #fff; }
+  .hero .in { max-width: 1040px; margin: 0 auto; padding: 28px 16px 0; }
+  .hero h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: -.5px; }
+  .hero p { margin: 0 0 20px; opacity: .9; }
+  .tabs { display: flex; gap: 4px; overflow-x: auto; }
+  .tabs button { background: transparent; border: 0; color: #fff; opacity: .85; font: inherit; font-weight: 600; padding: 12px 18px;
+                 border-radius: 8px 8px 0 0; cursor: pointer; white-space: nowrap; }
+  .tabs button:hover { opacity: 1; background: rgba(255,255,255,.1); }
+  .tabs button.on { background: var(--bg); color: var(--red); opacity: 1; }
+  .count { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 10px; background: rgba(255,255,255,.25); font-size: 12px; margin-left: 4px; }
+  .tabs button.on .count { background: var(--red-soft); }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 40px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 22px; margin-bottom: 16px; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  .step { font-size: 12px; font-weight: 700; color: var(--red); letter-spacing: .6px; text-transform: uppercase; margin-bottom: 4px; }
+  .muted { color: var(--ink-2); font-size: 14px; margin: 0 0 14px; }
+  .txns { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .txn { display: grid; grid-template-columns: 24px 70px 1fr auto; gap: 12px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+  .txn:first-child { border-top: 0; }
+  .txn:hover { background: #fafafa; }
+  .txn.sel { background: var(--red-soft); }
+  .txn .d { color: var(--ink-3); font-size: 13px; }
+  .txn .m { font-weight: 600; }
+  .txn .c { font-size: 12px; color: var(--ink-3); font-weight: 400; }
+  .txn .a { font-weight: 600; font-variant-numeric: tabular-nums; }
+  input[type=radio] { accent-color: var(--red); width: 16px; height: 16px; margin: 0; }
+  .opts { display: grid; gap: 8px; }
+  .opt { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; }
+  .opt:hover { border-color: #ccc; }
+  .opt.sel { border-color: var(--red); background: var(--red-soft); }
+  .opt input { margin-top: 2px; }
+  .opt small { display: block; color: var(--ink-2); font-size: 13px; margin-top: 2px; }
+  label.f { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
+  select, textarea, input[type=text] { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #cfcfcf; border-radius: 8px; background: #fff; color: var(--ink); }
+  select:focus, textarea:focus, input:focus { outline: 2px solid var(--red); outline-offset: 0; border-color: var(--red); }
+  textarea { min-height: 90px; resize: vertical; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .btn { background: var(--red); color: #fff; border: 0; font: inherit; font-weight: 700; padding: 12px 22px; border-radius: 8px; cursor: pointer; }
+  .btn:hover { background: var(--red-dark); }
+  .btn:disabled { background: #d9d9d9; color: #888; cursor: not-allowed; }
+  .btn.ghost { background: #fff; color: var(--red); border: 1px solid var(--red); }
+  .btn.ghost:hover { background: var(--red-soft); }
+  .btn.sm { padding: 8px 14px; font-size: 13px; }
+  .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
+  .note { font-size: 13px; color: var(--ink-2); background: #fafafa; border: 1px dashed #ddd; border-radius: 8px; padding: 10px 12px; margin-top: 12px; }
+  .done { border-left: 4px solid var(--ok); }
+  .done h2 { color: var(--ok); }
+  .kv { display: grid; grid-template-columns: 160px 1fr; gap: 6px 14px; font-size: 14px; margin: 14px 0; }
+  .kv dt { color: var(--ink-3); } .kv dd { margin: 0; font-weight: 600; }
+  code.addr { background: #f3f3f3; padding: 3px 8px; border-radius: 6px; font-size: 13px; word-break: break-all; }
+  .case { padding: 0; overflow: hidden; }
+  .case-h { display: flex; gap: 12px; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .case-h .t { font-weight: 700; }
+  .case-h .id { color: var(--ink-3); font-size: 13px; }
+  .pill { margin-left: auto; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #eee; color: var(--ink-2); white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.rev { background: #eef3fb; color: #2b5797; }
+  .case-b { padding: 16px 20px; }
+  .track { display: flex; gap: 0; margin: 4px 0 16px; }
+  .track div { flex: 1; text-align: center; font-size: 12px; color: var(--ink-3); position: relative; padding-top: 18px; }
+  .track div::before { content: ''; position: absolute; top: 5px; left: 0; right: 0; height: 3px; background: #e5e5e5; }
+  .track div::after { content: ''; position: absolute; top: 0; left: 50%; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%; background: #e5e5e5; }
+  .track div.on { color: var(--ink); font-weight: 600; }
+  .track div.on::before, .track div.on::after { background: var(--red); }
+  .track div:first-child::before { left: 50%; } .track div:last-child::before { right: 50%; }
+  .upd { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  .upd li { padding: 6px 0; display: flex; gap: 12px; }
+  .upd time { color: var(--ink-3); font-size: 12px; min-width: 64px; padding-top: 2px; }
+  .need { background: var(--warn-soft); border-radius: 10px; padding: 14px; margin-top: 12px; font-size: 14px; }
+  .empty { text-align: center; color: var(--ink-3); padding: 40px; }
+  footer { text-align: center; font-size: 12.5px; color: var(--ink-3); padding: 0 16px 28px; }
+  footer a { color: var(--ink-2); font-weight: 600; text-decoration: none; }
+  .hide { display: none !important; }
+  @media (max-width: 640px) {
+    .hero h1 { font-size: 23px; }
+    .row2 { grid-template-columns: 1fr; }
+    .txn { grid-template-columns: 20px 1fr auto; }
+    .txn .d { display: none; }
+    .kv { grid-template-columns: 1fr; gap: 2px; } .kv dd { margin-bottom: 8px; }
+    .who span.n { display: none; }
+    .bar nav { order: 3; width: 100%; margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="ribbon"><b>Demo bank — fictional data.</b> Nothing you enter leaves this browser. Please don’t type real card or personal details.</div>
+<header>
+  <div class="bar">
+    <a class="logo" href="portal.html" aria-label="AskMyBank Help Centre">
+      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#d5121e"/><path d="M9 27 L18 8 L27 27" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 20.5 H23" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>
+      <span><b>AskMyBank</b><small>HELP CENTRE</small></span>
+    </a>
+    <nav aria-label="Main">
+      <a href="/">askmybank.ai</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="ops.html" target="_blank" rel="noopener">Operations console ↗</a>
+    </nav>
+    <div class="who"><div class="avatar">AC</div><span class="n">Alex Chen · Visa •••• 4821</span></div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="in">
+    <h1>How can we help, Alex?</h1>
+    <p>Dispute a card transaction, tell us about a problem, or check on something you’ve already raised.</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="dispute" class="on">Dispute a transaction</button>
+      <button role="tab" data-tab="complaint">Make a complaint</button>
+      <button role="tab" data-tab="cases">My cases <span class="count" id="caseCount">0</span></button>
+    </div>
+  </div>
+</section>
+
+<main>
+  <!-- Dispute -->
+  <section id="tab-dispute">
+    <form id="disputeForm">
+      <div class="card">
+        <div class="step">Step 1 of 3</div>
+        <h2>Which transaction?</h2>
+        <p class="muted">Recent transactions on your Visa •••• 4821.</p>
+        <div class="txns" id="txnList"></div>
+      </div>
+      <div class="card">
+        <div class="step">Step 2 of 3</div>
+        <h2>What went wrong?</h2>
+        <div class="opts" id="reasonList"></div>
+        <label class="f" for="dDesc">Tell us what happened</label>
+        <textarea id="dDesc" placeholder="For example: I was quoted $80 but charged $120."></textarea>
+      </div>
+      <div class="card" id="evidenceCard">
+        <div class="step">Step 3 of 3</div>
+        <h2>Your receipt or proof</h2>
+        <p class="muted">A receipt, order confirmation or cancellation email helps us resolve this faster — often straight away.</p>
+        <div class="opts" id="evidenceList">
+          <label class="opt"><input type="radio" name="ev" value="consistent"><span><b>Use demo receipt A</b><small>A sample voucher that supports the claim. Small amounts are resolved automatically.</small></span></label>
+          <label class="opt"><input type="radio" name="ev" value="inconsistent"><span><b>Use demo receipt B</b><small>A sample voucher that doesn’t support the claim, so it goes to an investigator.</small></span></label>
+          <label class="opt"><input type="radio" name="ev" value="email"><span><b>I’ll email it later</b><small>You’ll get an email address for this case. We’ll wait up to 10 days.</small></span></label>
+        </div>
+        <div class="note">File uploads are switched off in the public demo. In the full build, receipts go to the case folder in Box and Box AI reads them.</div>
+      </div>
+      <div class="card hide" id="noVoucherCard">
+        <div class="step">Step 3 of 3</div>
+        <h2>No receipt needed</h2>
+        <p class="muted" style="margin:0">For transactions you don’t recognise, we investigate straight away. In a real bank we’d also offer to block your card.</p>
+      </div>
+      <div class="actions">
+        <button class="btn" id="dSubmit" type="submit" disabled>Submit dispute</button>
+        <span class="muted" style="margin:0" id="dHint">Choose a transaction and a reason to continue.</span>
+      </div>
+    </form>
+    <div id="disputeDone"></div>
+  </section>
+
+  <!-- Complaint -->
+  <section id="tab-complaint" class="hide">
+    <form id="complaintForm" class="card">
+      <h2>Tell us about the problem</h2>
+      <p class="muted">We’ll acknowledge your complaint within one business day and give you a final response within 30 days.</p>
+      <div class="row2">
+        <div>
+          <label class="f" for="cProduct">Product</label>
+          <select id="cProduct"><option>Everyday account</option><option>Credit card</option><option>Home loan</option><option>Personal loan</option><option>Online banking</option></select>
+        </div>
+        <div>
+          <label class="f" for="cCat">What’s it about?</label>
+          <select id="cCat"><option>Fees and charges</option><option>Service</option><option>Financial difficulty</option><option>Scam or fraud</option><option>Product didn’t work as described</option><option>Privacy</option></select>
+        </div>
+      </div>
+      <label class="f" for="cDesc">What happened?</label>
+      <textarea id="cDesc" required placeholder="Tell us in your own words."></textarea>
+      <label class="f" for="cOut">What would put this right?</label>
+      <input type="text" id="cOut" placeholder="For example: refund the fee">
+      <label class="f">How should we contact you?</label>
+      <div class="opts" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">
+        <label class="opt sel"><input type="radio" name="contact" value="Email" checked><span>Email</span></label>
+        <label class="opt"><input type="radio" name="contact" value="Phone"><span>Phone</span></label>
+        <label class="opt"><input type="radio" name="contact" value="Secure message"><span>Secure message</span></label>
+      </div>
+      <div class="actions"><button class="btn" type="submit">Submit complaint</button></div>
+      <div class="note">Try mentioning hardship or losing your job — the AI triage step flags possible vulnerability and the case is prioritised.</div>
+    </form>
+    <div id="complaintDone"></div>
+  </section>
+
+  <!-- My cases -->
+  <section id="tab-cases" class="hide"><div id="caseList"></div></section>
+</main>
+
+<footer>Prototype · fictional bank · Built by Dinesh Singh Panwar · <a href="https://kshetra.studio" target="_blank" rel="noopener">Kshetra Studio</a></footer>
+
+<script src="demo-store.js?v=2"></script>
+<script>
+const CUSTOMER = 'CUS-1001';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let sel = { txn: null, reason: null };
+
+// tabs
+function showTab(name) {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  ['dispute', 'complaint', 'cases'].forEach(t => $('tab-' + t).classList.toggle('hide', t !== name));
+  if (name === 'cases') renderCases();
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// option cards highlight
+document.addEventListener('change', e => {
+  if (e.target.type !== 'radio') return;
+  document.querySelectorAll(`input[name="${e.target.name}"]`).forEach(r => r.closest('.opt, .txn')?.classList.toggle('sel', r.checked));
+  validate();
+});
+
+function renderTxns() {
+  const list = AMB.transactions(CUSTOMER);
+  $('txnList').innerHTML = list.map(t => `
+    <label class="txn"><input type="radio" name="txn" value="${t.id}">
+      <span class="d">${AMB.date(t.date)}</span>
+      <span class="m">${esc(t.merchant)}<br><span class="c">${esc(t.category)}</span></span>
+      <span class="a">${AMB.money(t.amount)}</span></label>`).join('');
+  $('reasonList').innerHTML = Object.entries(AMB.REASONS).map(([k, r]) =>
+    `<label class="opt"><input type="radio" name="reason" value="${k}"><span>${esc(r.label)}</span></label>`).join('');
+}
+
+function validate() {
+  sel.txn = document.querySelector('input[name=txn]:checked')?.value || null;
+  sel.reason = document.querySelector('input[name=reason]:checked')?.value || null;
+  const needs = sel.reason ? AMB.REASONS[sel.reason].needsVoucher : true;
+  $('evidenceCard').classList.toggle('hide', !needs);
+  $('noVoucherCard').classList.toggle('hide', needs);
+  const ev = document.querySelector('input[name=ev]:checked')?.value;
+  const ok = sel.txn && sel.reason && (!needs || ev);
+  $('dSubmit').disabled = !ok;
+  $('dHint').textContent = ok ? '' : (!sel.txn || !sel.reason ? 'Choose a transaction and a reason to continue.' : 'Choose how you’ll send your receipt.');
+}
+
+$('disputeForm').onsubmit = e => {
+  e.preventDefault();
+  const evidence = document.querySelector('input[name=ev]:checked')?.value;
+  const c = AMB.lodgeDispute({ customerId: CUSTOMER, txnId: sel.txn, reason: sel.reason, description: $('dDesc').value.trim(), evidence });
+  $('disputeForm').classList.add('hide');
+  $('disputeDone').innerHTML = confirmation(c);
+  updateCount();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+function confirmation(c) {
+  const st = AMB.customerStatus(c);
+  const auto = c.stage === 'resolved';
+  const what = c.type === 'complaint'
+    ? 'An adviser will look into this and contact you. You’ll get our final response within 30 days.'
+    : auto ? `Good news — your receipt confirmed it. ${esc(c.decision.note.replace(/^Auto-resolved: /, ''))}.`
+    : c.stage === 'waiting' ? `Email your receipt to the address below. We’ll wait up to ${AMB.VOUCHER_WAIT_DAYS} days, then review what we have.`
+    : 'A disputes specialist will review this, usually within a few business days.';
+  return `<div class="card done">
+    <h2>${auto ? 'Resolved — refund on its way' : 'Thanks — we’ve got it'}</h2>
+    <p class="muted">${what}</p>
+    <dl class="kv"><dt>Reference</dt><dd>${c.id}</dd><dt>Status</dt><dd>${st}</dd>
+      ${c.txn ? `<dt>Transaction</dt><dd>${esc(c.txn.merchant)} · ${AMB.money(c.txn.amount)}</dd>` : `<dt>About</dt><dd>${esc(c.product)} · ${esc(c.category)}</dd>`}
+      ${c.stage === 'waiting' ? `<dt>Email your receipt to</dt><dd><code class="addr">${AMB.replyAddress(c)}</code></dd>` : ''}</dl>
+    <div class="actions" style="margin-top:6px"><button class="btn sm" onclick="showTab('cases')">View my cases</button>
+      <button class="btn ghost sm" onclick="location.reload()">Raise another</button></div></div>`;
+}
+
+$('complaintForm').onsubmit = e => {
+  e.preventDefault();
+  const c = AMB.lodgeComplaint({ customerId: CUSTOMER, product: $('cProduct').value, category: $('cCat').value,
+    description: $('cDesc').value.trim(), outcome: $('cOut').value.trim(), contact: document.querySelector('input[name=contact]:checked').value });
+  $('complaintForm').classList.add('hide');
+  $('complaintDone').innerHTML = confirmation(c);
+  updateCount();
+};
+
+// my cases
+const VISIBLE = ['created', 'voucher', 'email', 'reply', 'notify'];
+function myCases() { return AMB.get().cases.filter(c => c.customerId === CUSTOMER).sort((a, b) => b.createdAt - a.createdAt); }
+function updateCount() { $('caseCount').textContent = myCases().filter(c => !['resolved', 'declined'].includes(c.stage)).length; }
+
+function renderCases() {
+  const list = myCases();
+  if (!list.length) { $('caseList').innerHTML = '<div class="card empty">You haven’t raised anything yet.</div>'; return; }
+  $('caseList').innerHTML = list.map(c => {
+    const st = AMB.customerStatus(c);
+    const cls = st === 'Resolved' ? 'ok' : c.stage === 'waiting' ? 'warn' : c.stage === 'declined' ? '' : 'rev';
+    const steps = c.stage === 'waiting' ? ['Received', 'Need your help', 'Under review', 'Done']
+                                        : ['Received', 'Under review', 'Done'];
+    const at = ['resolved', 'declined'].includes(c.stage) ? steps.length - 1 : c.stage === 'waiting' ? 1 : 1;
+    const ups = c.events.filter(e => VISIBLE.includes(e.kind)).slice(-5).reverse();
+    const title = c.type === 'dispute' ? `${esc(c.txn.merchant)} · ${AMB.money(c.txn.amount)}` : `${esc(c.product)} · ${esc(c.category)}`;
+    let need = '';
+    if (c.stage === 'waiting' && c.waitingFor === 'voucher') need = `<div class="need"><b>We need your receipt.</b> Email it to <code class="addr">${AMB.replyAddress(c)}</code>
+        <div class="actions" style="margin-top:10px"><button class="btn sm" onclick="sendEmail('${c.id}',true)">Simulate emailing receipt A</button>
+        <button class="btn ghost sm" onclick="sendEmail('${c.id}',false)">Simulate emailing receipt B</button></div></div>`;
+    if (c.stage === 'waiting' && c.waitingFor === 'info') need = `<div class="need"><b>We need a bit more information.</b> ${esc(c.decision?.note || '')}
+        <textarea id="reply-${c.id}" style="margin-top:10px;min-height:60px" placeholder="Your reply"></textarea>
+        <div class="actions" style="margin-top:10px"><button class="btn sm" onclick="reply('${c.id}')">Send reply</button></div></div>`;
+    const outcome = ['resolved', 'declined'].includes(c.stage) && c.decision?.note ? `<p class="muted" style="margin:0 0 10px"><b>Outcome:</b> ${esc(c.decision.note.replace(/^Auto-resolved: /, ''))}</p>` : '';
+    return `<div class="card case"><div class="case-h"><span class="t">${c.type === 'dispute' ? 'Dispute' : 'Complaint'}: ${title}</span>
+        <span class="id">${c.id} · raised ${AMB.date(c.createdAt)}</span><span class="pill ${cls}">${st}</span></div>
+      <div class="case-b"><div class="track">${steps.map((s, i) => `<div class="${i <= at ? 'on' : ''}">${s}</div>`).join('')}</div>
+        ${outcome}<ul class="upd">${ups.map(e => `<li><time>${AMB.date(e.t)}</time><span>${esc(friendly(e))}</span></li>`).join('')}</ul>${need}</div></div>`;
+  }).join('');
+}
+
+function friendly(e) {
+  if (e.kind === 'created') return 'You raised this with us';
+  if (e.kind === 'notify') return e.text.startsWith('Ack') ? 'We acknowledged your request' : 'We sent you our response';
+  if (e.kind === 'email') return e.text.startsWith('Unmatched') ? 'We matched your email to this case' : 'We received your email';
+  if (e.kind === 'voucher') return 'Your receipt was added to the case';
+  if (e.kind === 'reply') return 'You sent us more information';
+  return e.text;
+}
+
+window.sendEmail = (id, ok) => { AMB.voucherByEmail(id, ok); renderCases(); updateCount(); };
+window.reply = id => { const t = $('reply-' + id).value.trim(); if (!t) return; AMB.customerReply(id, t); renderCases(); updateCount(); };
+window.showTab = showTab;
+
+AMB.onChange(() => { updateCount(); if (!$('tab-cases').classList.contains('hide')) renderCases(); });
+renderTxns(); validate(); updateCount();
+if (location.hash === '#cases') showTab('cases');
+</script>
+</body>
+</html>

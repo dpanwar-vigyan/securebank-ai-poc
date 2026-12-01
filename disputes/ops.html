@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AskMyBank Operations</title>
+<style>
+  :root {
+    --ink: #1c1f24; --ink-2: #4b5563; --ink-3: #8a919c; --line: #dfe2e6; --panel: #f1f2f4; --panel-2: #e7e9ec;
+    --red: #d5121e; --ok: #1d7a46; --ok-soft: #e4f3ea; --amber: #a15c00; --amber-soft: #fff1da; --bad: #b3261e; --bad-soft: #fde8e7;
+    --temporal: #111827; --orkes: #5b3fd6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink); font-family: Inter, "Segoe UI", Arial, sans-serif; font-size: 14px; }
+  button { font: inherit; }
+  .top { border-bottom: 1px solid var(--line); background: #fff; position: sticky; top: 0; z-index: 5; }
+  .top .in { display: flex; align-items: center; gap: 18px; padding: 10px 20px; flex-wrap: wrap; }
+  .logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
+  .logo b { font-size: 16px; } .logo small { display: block; font-size: 10.5px; color: var(--ink-3); letter-spacing: 1px; font-weight: 600; }
+  .views { display: flex; gap: 2px; }
+  .views button { background: none; border: 0; padding: 7px 12px; border-radius: 6px; color: var(--ink-2); cursor: pointer; font-weight: 600; }
+  .views button:hover { background: var(--panel); }
+  .views button.on { background: var(--panel-2); color: var(--ink); }
+  .spacer { flex: 1; }
+  .links { display: flex; gap: 2px; font-size: 13px; }
+  .links a { color: var(--ink-2); text-decoration: none; padding: 6px 9px; border-radius: 6px; white-space: nowrap; }
+  .links a:hover { background: var(--panel); }
+  .persona { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .persona select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  .layout { display: grid; grid-template-columns: 250px 1fr; min-height: calc(100vh - 57px); }
+  .rail { background: var(--panel); border-right: 1px solid var(--line); padding: 16px 10px; }
+  .rail h4 { margin: 4px 10px 8px; font-size: 11px; letter-spacing: 1px; color: var(--ink-3); text-transform: uppercase; }
+  .q { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; background: none; border: 0;
+       padding: 9px 10px; border-radius: 7px; cursor: pointer; color: var(--ink); }
+  .q:hover { background: var(--panel-2); }
+  .q.on { background: #fff; box-shadow: 0 0 0 1px var(--line); font-weight: 600; }
+  .q .n { font-size: 12px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; min-width: 24px; text-align: center; color: var(--ink-2); }
+  .q.on .n { background: var(--panel-2); }
+  .q .n.hot { background: var(--bad-soft); border-color: #f3c3c0; color: var(--bad); }
+  .work { padding: 20px 24px 40px; min-width: 0; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .panel h3 { margin: 0 0 12px; font-size: 13px; letter-spacing: .6px; text-transform: uppercase; color: var(--ink-2); }
+  .head { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+  .head h1 { font-size: 20px; margin: 0; }
+  .head p { margin: 2px 0 0; color: var(--ink-3); font-size: 13px; }
+  .btn { background: var(--ink); color: #fff; border: 0; padding: 8px 14px; border-radius: 7px; cursor: pointer; font-weight: 600; font-size: 13px; }
+  .btn:hover { background: #000; }
+  .btn.sec { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .btn.sec:hover { background: var(--panel); }
+  .btn.ok { background: var(--ok); } .btn.bad { background: var(--bad); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+  .tablewrap { border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; background: #fff; }
+  th { text-align: left; font-size: 11px; letter-spacing: .6px; text-transform: uppercase; color: var(--ink-3); background: var(--panel); padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+  tbody tr { cursor: pointer; } tbody tr:hover { background: #fafbfc; }
+  tbody tr:last-child td { border-bottom: 0; }
+  td .sub { color: var(--ink-3); font-size: 12px; }
+  .eng { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; color: #fff; letter-spacing: .3px; }
+  .eng.temporal { background: var(--temporal); } .eng.orkes { background: var(--orkes); }
+  .sla { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .g { background: var(--ok); } .a { background: #e69500; } .r { background: var(--bad); }
+  .tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: var(--panel-2); color: var(--ink-2); }
+  .tag.vul { background: var(--bad-soft); color: var(--bad); }
+  .empty { padding: 40px; text-align: center; color: var(--ink-3); background: #fff; }
+  .back { background: none; border: 0; color: var(--ink-2); cursor: pointer; padding: 0; margin-bottom: 10px; font-size: 13px; }
+  .back:hover { color: var(--ink); text-decoration: underline; }
+  .casehead { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .casehead h1 { margin: 0; font-size: 20px; }
+  .facts { display: flex; gap: 22px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); margin-bottom: 16px; }
+  .facts b { color: var(--ink); display: block; font-size: 15px; }
+  .grid3 { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(320px, 1.5fr) minmax(260px, 1fr); gap: 14px; align-items: start; }
+  .tl { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  .tl li { position: relative; padding: 0 0 12px 18px; overflow-wrap: anywhere; }
+  .tl li::before { content: ''; position: absolute; left: 3px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: #b6bcc5; }
+  .tl li::after { content: ''; position: absolute; left: 6.5px; top: 15px; bottom: 0; width: 1px; background: #cfd3d9; }
+  .tl li:last-child::after { display: none; }
+  .tl li.engine::before { background: var(--ink); } .tl li.ai::before { background: #0061d5; } .tl li.decision::before { background: var(--ok); }
+  .tl li.timer::before { background: #e69500; } .tl li.email::before, .tl li.voucher::before { background: #0061d5; }
+  .tl time { display: block; font-size: 11.5px; color: var(--ink-3); }
+  .tl .who { color: var(--ink-3); }
+  .cmp { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); font-size: 13px; }
+  .cmp th, .cmp td { white-space: normal; padding: 8px 10px; }
+  .cmp td.ok { color: var(--ok); font-weight: 700; } .cmp td.no { color: var(--bad); font-weight: 700; }
+  .verdict { margin-top: 10px; padding: 10px 12px; border-radius: 8px; font-size: 13px; }
+  .verdict.yes { background: var(--ok-soft); color: var(--ok); } .verdict.no { background: var(--amber-soft); color: var(--amber); }
+  .doc { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px; font-size: 13px; margin-bottom: 12px; }
+  .doc .dh { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .doc a { color: #0061d5; text-decoration: none; font-weight: 600; font-size: 12px; }
+  .kv { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; font-size: 13px; }
+  .kv dt { color: var(--ink-3); } .kv dd { margin: 0; }
+  .ask { display: flex; gap: 8px; margin-top: 12px; }
+  .ask input, textarea, .panel select { flex: 1; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: #fff; width: 100%; }
+  textarea { min-height: 70px; resize: vertical; }
+  .answer { margin-top: 10px; background: #fff; border: 1px solid var(--line); border-left: 3px solid #0061d5; border-radius: 6px; padding: 10px 12px; font-size: 13px; }
+  .answer small { display: block; color: var(--ink-3); margin-top: 6px; }
+  .acts { display: grid; gap: 8px; margin-top: 10px; }
+  .acts .btn { width: 100%; text-align: left; }
+  .lock { font-size: 12.5px; color: var(--ink-3); background: #fff; border: 1px dashed var(--line); border-radius: 7px; padding: 8px 10px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .tile .v { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .tile .l { font-size: 12px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .6px; }
+  .bars { display: grid; gap: 8px; }
+  .barrow { display: grid; grid-template-columns: 190px 1fr 36px; gap: 10px; align-items: center; font-size: 13px; }
+  .bar { height: 10px; background: var(--panel-2); border-radius: 5px; overflow: hidden; } .bar i { display: block; height: 100%; background: var(--ink-2); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; padding: 8px 16px; cursor: pointer; font-weight: 600; }
+  .seg button.on { background: var(--ink); color: #fff; }
+  .hint { color: var(--ink-3); font-size: 12.5px; margin: 8px 0 0; }
+  .prod { font-size: 11.5px; color: var(--ink-3); padding: 14px 10px 0; border-top: 1px solid var(--line); margin-top: 14px; }
+  .credit { font-size: 11.5px; color: var(--ink-3); padding: 8px 10px; }
+  .credit a { color: var(--ink-2); font-weight: 600; text-decoration: none; }
+  .hide { display: none !important; }
+  @media (max-width: 1100px) { .grid3 { grid-template-columns: 1fr 1fr; } .grid3 > :last-child { grid-column: 1 / -1; } }
+  @media (max-width: 760px) {
+    .layout { grid-template-columns: 1fr; }
+    .rail { border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; display: flex; gap: 4px; overflow-x: auto; }
+    .rail h4, .prod, .credit { display: none; }
+    .q { white-space: nowrap; gap: 8px; width: auto; }
+    .work { padding: 16px; }
+    .grid3, .grid2 { grid-template-columns: 1fr; }
+    .barrow { grid-template-columns: 120px 1fr 30px; }
+    .links { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="logo" href="ops.html">
+    <svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#d5121e"/><path d="M9 27 L18 8 L27 27" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 20.5 H23" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>
+    <span><b>AskMyBank</b><small>OPERATIONS</small></span>
+  </a>
+  <div class="views" role="tablist">
+    <button data-view="queues" class="on">Queues</button>
+    <button data-view="lead">Team lead</button>
+    <button data-view="admin">Admin</button>
+  </div>
+  <div class="spacer"></div>
+  <nav class="links"><a href="architecture.html">Architecture</a><a href="portal.html" target="_blank" rel="noopener">Customer portal ↗</a></nav>
+  <label class="persona">Signed in as
+    <select id="persona"><option value="Sam Patel">Sam Patel · Investigator</option><option value="Jordan Lee">Jordan Lee · Team lead</option></select>
+  </label>
+</div></header>
+
+<div class="layout">
+  <aside class="rail" id="rail"></aside>
+  <section class="work" id="work"></section>
+</div>
+
+<script src="demo-store.js?v=2"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const DAY = 86400000;
+let ui = { view: 'queues', queue: 'disputes', caseId: null, mine: false, answer: null };
+try { const p = localStorage.getItem('amb-ops-persona'); if (p) $('persona').value = p; } catch (e) {}
+const me = () => $('persona').value;
+const isLead = () => me() === 'Jordan Lee';
+$('persona').onchange = () => { try { localStorage.setItem('amb-ops-persona', me()); } catch (e) {} render(); };
+
+document.querySelectorAll('.views button').forEach(b => b.onclick = () => { ui.view = b.dataset.view; ui.caseId = null; render(); });
+
+const customer = id => AMB.CUSTOMERS[id]?.name || id;
+const open = c => !['resolved', 'declined'].includes(c.stage);
+function sla(c) {
+  const days = Math.ceil((c.dueAt - AMB.now()) / DAY);
+  const cls = days <= 5 ? 'r' : days <= 15 ? 'a' : 'g';
+  return `<span class="sla"><span class="dot ${cls}"></span>${days < 0 ? Math.abs(days) + 'd overdue' : days + 'd left'}</span>`;
+}
+const age = c => { const d = Math.floor((AMB.now() - c.createdAt) / DAY); return d < 1 ? 'today' : d + 'd'; };
+const eng = c => `<span class="eng ${c.engine}">${AMB.ENGINES[c.engine].label}</span>`;
+const subject = c => c.type === 'dispute' ? `${esc(c.txn.merchant)}` : `${esc(c.product)} · ${esc(c.category)}`;
+
+// ── rail ────────────────────────────────────────────────────────────────────
+function renderRail() {
+  const s = AMB.get();
+  if (ui.view !== 'queues') { $('rail').innerHTML = railFooter(); return; }
+  const counts = {};
+  Object.keys(AMB.QUEUES).forEach(q => counts[q] = q === 'triage' ? s.emails.length : s.cases.filter(c => c.stage === q).length);
+  $('rail').innerHTML = '<h4>Work queues</h4>' + Object.entries(AMB.QUEUES).map(([k, q]) => {
+    const hot = k !== 'waiting' && s.cases.some(c => c.stage === k && (c.dueAt - AMB.now()) / DAY <= 5) || (k === 'triage' && counts[k]);
+    return `<button class="q ${ui.queue === k ? 'on' : ''}" data-q="${k}"><span>${q.label}</span><span class="n ${hot ? 'hot' : ''}">${counts[k]}</span></button>`;
+  }).join('') + `<button class="q ${ui.queue === 'closed' ? 'on' : ''}" data-q="closed"><span>Closed</span><span class="n">${s.cases.filter(c => !open(c)).length}</span></button>` + railFooter();
+  document.querySelectorAll('.q').forEach(b => b.onclick = () => { ui.queue = b.dataset.q; ui.caseId = null; ui.answer = null; render(); });
+}
+const railFooter = () => `<div class="prod">In production this console is your bank’s work platform — Appian, Pega or ServiceNow — behind the same task interface.</div>
+  <div class="credit">Prototype · fictional data<br>Built by Dinesh Singh Panwar · <a href="https://kshetra.studio" target="_blank" rel="noopener">Kshetra Studio</a></div>`;
+
+// ── queue list ──────────────────────────────────────────────────────────────
+function renderQueue() {
+  const s = AMB.get();
+  if (ui.queue === 'triage') return renderTriage(s);
+  const q = ui.queue === 'closed' ? { label: 'Closed', hint: 'Resolved and declined cases' } : AMB.QUEUES[ui.queue];
+  let list = s.cases.filter(c => ui.queue === 'closed' ? !open(c) : c.stage === ui.queue);
+  if (ui.mine) list = list.filter(c => c.assignee === me());
+  list.sort((a, b) => (b.triage?.vulnerable ? 1 : 0) - (a.triage?.vulnerable ? 1 : 0) || a.dueAt - b.dueAt);
+  const canNext = !['closed', 'waiting'].includes(ui.queue);
+  $('work').innerHTML = `<div class="head"><div><h1>${q.label}</h1><p>${q.hint}</p></div><div class="spacer"></div>
+      <label class="toggle"><input type="checkbox" id="mine" ${ui.mine ? 'checked' : ''}> My tasks only</label>
+      ${canNext ? '<button class="btn" id="next">Get next task</button>' : ''}</div>
+    <div class="tablewrap"><table><thead><tr><th>Case</th><th>Customer</th><th>Subject</th><th>Amount</th><th>Engine</th><th>Age</th><th>Deadline</th><th>Assignee</th></tr></thead>
+    <tbody>${list.map(c => `<tr data-id="${c.id}">
+      <td><b>${c.id}</b><div class="sub">${c.type === 'dispute' ? AMB.REASONS[c.reason].short : 'Complaint'}</div></td>
+      <td>${esc(customer(c.customerId))}</td>
+      <td>${subject(c)} ${c.triage?.vulnerable ? '<span class="tag vul">Vulnerable</span>' : c.triage ? `<span class="tag">${c.triage.severity}</span>` : ''}</td>
+      <td>${c.txn ? AMB.money(c.txn.amount) : '—'}</td><td>${eng(c)}</td><td>${age(c)}</td>
+      <td>${open(c) ? sla(c) : `<span class="sub">${c.stage === 'resolved' ? 'Resolved' : 'Declined'}</span>`}</td>
+      <td>${c.assignee ? esc(c.assignee) : '<span class="sub">Unassigned</span>'}</td></tr>`).join('')}</tbody></table>
+    ${list.length ? '' : '<div class="empty">Nothing here right now.</div>'}</div>`;
+  $('mine').onchange = e => { ui.mine = e.target.checked; render(); };
+  if ($('next')) $('next').onclick = () => { const c = AMB.nextTask(ui.queue, me()); if (c) { ui.caseId = c.id; render(); } else alert('No unassigned tasks in this queue.'); };
+  document.querySelectorAll('tbody tr').forEach(r => r.onclick = () => { ui.caseId = r.dataset.id; ui.answer = null; render(); });
+}
+
+function renderTriage(s) {
+  const disputes = s.cases.filter(c => c.type === 'dispute' && open(c));
+  $('work').innerHTML = `<div class="head"><div><h1>Unmatched email</h1><p>Emails to the disputes inbox with no case number in the address or subject.</p></div></div>
+    <div class="tablewrap"><table><thead><tr><th>Received</th><th>From</th><th>Subject</th><th>Attachment</th><th>Link to case</th></tr></thead><tbody>
+    ${s.emails.map(e => `<tr style="cursor:default"><td>${AMB.date(e.receivedAt)}</td><td>${esc(e.from)}</td><td>${esc(e.subject)}<div class="sub">${esc(e.note)}</div></td>
+      <td>📎 ${esc(e.attachment)}</td><td><div style="display:flex;gap:6px"><select data-e="${e.id}" style="font:inherit;padding:6px;border:1px solid var(--line);border-radius:6px">
+      ${disputes.map(c => `<option value="${c.id}">${c.id} · ${esc(customer(c.customerId))} · ${esc(c.txn.merchant)}</option>`).join('')}</select>
+      <button class="btn sec" data-link="${e.id}">Link</button></div></td></tr>`).join('')}</tbody></table>
+    ${s.emails.length ? '' : '<div class="empty">Inbox clear. Use Admin → “Simulate unmatched email” to add one.</div>'}</div>`;
+  document.querySelectorAll('[data-link]').forEach(b => b.onclick = () => {
+    const id = document.querySelector(`select[data-e="${b.dataset.link}"]`).value;
+    AMB.linkEmail(b.dataset.link, id); ui.queue = 'disputes'; ui.caseId = id; render();
+  });
+}
+
+// ── case workspace ──────────────────────────────────────────────────────────
+function renderCase() {
+  const c = AMB.find(ui.caseId);
+  if (!c) { ui.caseId = null; return renderQueue(); }
+  const queueLabel = AMB.QUEUES[c.stage]?.label || (c.stage === 'resolved' ? 'Resolved' : 'Declined');
+  const facts = c.type === 'dispute'
+    ? [['Customer', customer(c.customerId)], ['Card', AMB.CUSTOMERS[c.customerId].card], ['Amount', AMB.money(c.txn.amount)], ['Reason', AMB.REASONS[c.reason].short], ['Queue', queueLabel], ['Deadline', open(c) ? sla(c) : '—']]
+    : [['Customer', customer(c.customerId)], ['Product', c.product], ['Category', c.category], ['Wants', c.outcome || '—'], ['Queue', queueLabel], ['Final response', open(c) ? sla(c) : '—']];
+  $('work').innerHTML = `<button class="back" id="back">← Back to ${esc(AMB.QUEUES[ui.queue]?.label || 'queue')}</button>
+    <div class="casehead"><h1>${c.id} · ${subject(c)}</h1>${eng(c)}
+      <button class="btn sec" disabled title="Live link to the running workflow from phase 2">Open in ${AMB.ENGINES[c.engine].label} ↗</button>
+      ${c.assignee ? `<span class="sub" style="color:var(--ink-3)">Assigned to ${esc(c.assignee)}</span>` : open(c) && c.stage !== 'waiting' ? '<button class="btn sec" id="claim">Claim</button>' : ''}</div>
+    <div class="facts">${facts.map(([k, v]) => `<div>${k}<b>${typeof v === 'string' && v.startsWith('<span') ? v : esc(v)}</b></div>`).join('')}</div>
+    <div class="grid3">
+      <div class="panel"><h3>Timeline</h3><ul class="tl">${c.events.slice().reverse().map(e =>
+        `<li class="${e.kind}"><time>${new Date(e.t).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${e.actor !== 'system' ? ` · <span class="who">${esc(e.actor)}</span>` : ''}</time>${esc(e.text)}</li>`).join('')}</ul></div>
+      <div class="panel">${c.type === 'dispute' ? evidence(c) : complaintDetail(c)}${askBox(c)}</div>
+      <div class="panel"><h3>Decision</h3>${decisionPanel(c)}</div>
+    </div>`;
+  $('back').onclick = () => { ui.caseId = null; render(); };
+  if ($('claim')) $('claim').onclick = () => { AMB.claim(c.id, me()); render(); };
+  if ($('askBtn')) { const go = () => { ui.answer = answer(c, $('askQ').value); render(); }; $('askBtn').onclick = go; $('askQ').onkeydown = e => { if (e.key === 'Enter') go(); }; }
+  document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
+    const note = $('note') ? $('note').value.trim() : '';
+    if (b.dataset.act === 'request_info' && !note) { $('note').focus(); $('note').placeholder = 'Say what you need from the customer'; return; }
+    AMB.decide(c.id, b.dataset.act, note, me()); ui.answer = null; render();
+  });
+}
+
+function evidence(c) {
+  const x = c.txn, v = c.voucher;
+  let html = `<h3>Evidence</h3><div class="doc"><div class="dh"><b>Card transaction</b><span class="sub" style="color:var(--ink-3)">${x.id}</span></div>
+    <dl class="kv"><dt>Merchant</dt><dd>${esc(x.merchant)}</dd><dt>Date</dt><dd>${AMB.date(x.date)}</dd><dt>Amount</dt><dd>${AMB.money(x.amount)}</dd></dl></div>`;
+  if (c.description) html += `<div class="doc"><b>Customer says</b><div style="margin-top:4px">“${esc(c.description)}”</div></div>`;
+  if (!v) return html + `<div class="doc"><b>Voucher</b><div class="sub" style="color:var(--ink-3);margin-top:4px">${c.reason === 'not_recognised' ? 'Not needed — unauthorised transaction.' : c.stage === 'waiting' ? `Waiting for the customer to email it (timer running).` : 'None received.'}</div></div>`;
+  html += `<div class="doc"><div class="dh"><b>${esc(v.docType)} <span class="sub" style="color:var(--ink-3);font-weight:400">· via ${v.source}</span></b>
+    <a href="#" onclick="return false" title="Box preview link in phase 4">Open in Box ↗</a></div>
+    <div class="sub" style="color:var(--ink-3)">Fields extracted by Box AI · ${esc(v.note)}</div></div>`;
+  if (c.compare) html += `<table class="cmp"><thead><tr><th>Check</th><th>Card</th><th>Voucher</th><th></th></tr></thead><tbody>
+    ${c.compare.checks.map(k => `<tr><td>${k.label}</td><td>${esc(k.txn)}</td><td>${esc(k.voucher)}</td><td class="${k.ok ? 'ok' : 'no'}">${k.ok ? '✓' : '✗'}</td></tr>`).join('')}</tbody></table>
+    <div class="verdict ${c.compare.supports ? 'yes' : 'no'}"><b>${c.compare.supports ? 'Supports the claim' : 'Doesn’t support the claim'}:</b> ${esc(c.compare.why)}</div>`;
+  return html;
+}
+
+function complaintDetail(c) {
+  const t = c.triage;
+  return `<h3>Complaint</h3><div class="doc"><b>Customer says</b><div style="margin-top:4px">“${esc(c.description)}”</div>
+    <div class="sub" style="color:var(--ink-3);margin-top:8px">Wants: ${esc(c.outcome || '—')} · Contact by ${esc(c.contact || 'email')}</div></div>
+    <div class="doc"><b>AI triage</b><dl class="kv" style="margin-top:6px"><dt>Category</dt><dd>${esc(t.category)}</dd><dt>Severity</dt><dd>${t.severity}</dd>
+    <dt>Vulnerability</dt><dd>${t.vulnerable ? '<span class="tag vul">Possible — handle with care</span>' : 'No indicators'}</dd></dl></div>`;
+}
+
+function askBox(c) {
+  return `<h3 style="margin-top:16px">Ask about this case</h3>
+    <div class="ask"><input id="askQ" placeholder="${c.type === 'dispute' ? 'e.g. What amount does the receipt show?' : 'e.g. Summarise the complaint'}"><button class="btn sec" id="askBtn">Ask</button></div>
+    ${ui.answer ? `<div class="answer">${esc(ui.answer)}<small>Box AI Ask over the case folder — simulated in the prototype</small></div>` : ''}`;
+}
+
+function answer(c, q) {
+  q = (q || '').toLowerCase();
+  if (c.type === 'complaint') return `${customer(c.customerId)} complains about ${c.category.toLowerCase()} on their ${c.product.toLowerCase()}: “${c.description}” They want: ${c.outcome || 'not stated'}.${c.triage.vulnerable ? ' The wording suggests possible vulnerability.' : ''}`;
+  const v = c.voucher;
+  if (!v) return 'There is no voucher in the case folder yet, so I can only see the card transaction.';
+  if (/amount|total|price|cost/.test(q)) return `The ${v.docType.toLowerCase()} shows ${AMB.money(v.amount)}; the card was charged ${AMB.money(c.txn.amount)}.`;
+  if (/date|when|deliver|cancel/.test(q)) return v.cancelledOn ? `The cancellation email is dated ${AMB.date(v.cancelledOn)}; the charge was on ${AMB.date(c.txn.date)}.`
+    : v.deliveryDue ? `Delivery was promised by ${AMB.date(v.deliveryDue)}${v.delivered ? `, and the courier shows it signed for on ${AMB.date(v.delivered)}` : ' and there is no proof of delivery'}.`
+    : `The ${v.docType.toLowerCase()} is dated ${AMB.date(v.date)}.`;
+  return `The case folder holds a ${v.docType.toLowerCase()} from ${v.merchant} (ref ${v.ref}): ${v.note}. ${c.compare ? c.compare.why + '.' : ''}`;
+}
+
+function decisionPanel(c) {
+  if (!open(c)) return `<div class="doc"><b>${c.stage === 'resolved' ? 'Resolved' : 'Declined'}</b><div style="margin-top:4px">${esc(c.decision?.note || '')}</div>
+    <div class="sub" style="color:var(--ink-3);margin-top:6px">by ${esc(c.decision?.by || 'workflow')}</div></div>`;
+  if (c.stage === 'waiting') return `<div class="lock">Paused until the customer replies${c.waitingFor === 'voucher' ? ' or the voucher timer fires' : ''}. The ${AMB.ENGINES[c.engine].label} workflow is waiting — no one needs to watch it.</div>`;
+  if (c.assignee && c.assignee !== me() && c.stage !== 'approvals') return `<div class="lock">Assigned to ${esc(c.assignee)}.</div>`;
+  if (!c.assignee && c.stage !== 'approvals') return `<div class="lock">Claim this case to act on it.</div>`;
+  const B = (act, label, cls = 'sec') => `<button class="btn ${cls}" data-act="${act}">${label}</button>`;
+  let acts = '', noteLabel = 'Note (optional)';
+  if (c.stage === 'disputes') acts = B('refund', 'Refund customer', 'ok') + B('chargeback', 'Raise chargeback') + B('request_info', 'Request info from customer') + B('escalate', 'Escalate to team lead') + B('decline', 'Decline', 'bad');
+  if (c.stage === 'chargeback') acts = B('chargeback_won', 'Chargeback won — refund', 'ok') + B('chargeback_lost', 'Chargeback lost — decline', 'bad');
+  if (c.stage === 'complaints') { noteLabel = 'Draft response'; acts = B('send_for_approval', 'Send response for approval', 'ok') + B('request_info', 'Request info from customer'); }
+  if (c.stage === 'approvals') {
+    if (!isLead()) return `<div class="doc"><b>Proposed:</b> ${esc(c.decision?.note || '')}<div class="sub" style="color:var(--ink-3);margin-top:4px">by ${esc(c.decision?.by || '')}</div></div><div class="lock">Waiting for team lead approval. Switch persona to Jordan Lee to approve.</div>`;
+    return `<div class="doc"><b>Proposed:</b> ${esc(c.decision?.note || '')}<div class="sub" style="color:var(--ink-3);margin-top:4px">by ${esc(c.decision?.by || '')}</div></div>
+      <label style="font-size:13px;font-weight:600">Note (optional)</label><textarea id="note"></textarea><div class="acts">${B('approve', 'Approve', 'ok')}${B('send_back', 'Send back')}</div>`;
+  }
+  return `<label style="font-size:13px;font-weight:600">${noteLabel}</label><textarea id="note" placeholder="${c.stage === 'complaints' ? 'Dear customer, …' : ''}"></textarea>
+    <div class="acts">${acts}</div><p class="hint">Your decision completes the task in our work queue; the router passes it to the ${AMB.ENGINES[c.engine].label} workflow, which moves the case on.</p>`;
+}
+
+// ── team lead ───────────────────────────────────────────────────────────────
+function renderLead() {
+  const s = AMB.get(), all = s.cases, op = all.filter(open);
+  const atRisk = op.filter(c => c.stage !== 'waiting' && (c.dueAt - AMB.now()) / DAY <= 5).length;
+  const disputesClosed = all.filter(c => c.type === 'dispute' && !open(c));
+  const auto = disputesClosed.filter(c => c.decision?.by === 'workflow').length;
+  const byQ = Object.entries(AMB.QUEUES).map(([k, q]) => [q.label, k === 'triage' ? s.emails.length : op.filter(c => c.stage === k).length]);
+  const max = Math.max(1, ...byQ.map(x => x[1]));
+  const byE = ['temporal', 'orkes'].map(e => [AMB.ENGINES[e].label, all.filter(c => c.engine === e).length, op.filter(c => c.engine === e).length]);
+  $('work').innerHTML = `<div class="head"><div><h1>Team lead view</h1><p>All open work across disputes and complaints.</p></div></div>
+    <div class="tiles">
+      <div class="tile"><div class="l">Open cases</div><div class="v">${op.length}</div></div>
+      <div class="tile"><div class="l">Due within 5 days</div><div class="v" style="color:${atRisk ? 'var(--bad)' : 'inherit'}">${atRisk}</div></div>
+      <div class="tile"><div class="l">Awaiting approval</div><div class="v">${op.filter(c => c.stage === 'approvals').length}</div></div>
+      <div class="tile"><div class="l">Disputes auto-resolved</div><div class="v">${disputesClosed.length ? Math.round(auto / disputesClosed.length * 100) : 0}%</div></div>
+      <div class="tile"><div class="l">Vulnerable customers</div><div class="v">${op.filter(c => c.triage?.vulnerable).length}</div></div>
+    </div>
+    <div class="grid2"><div class="panel"><h3>Open work by queue</h3><div class="bars">${byQ.map(([l, n]) => `<div class="barrow"><span>${l}</span><span class="bar"><i style="width:${n / max * 100}%"></i></span><b>${n}</b></div>`).join('')}</div></div>
+      <div class="panel"><h3>Cases by engine</h3><div class="tablewrap"><table><thead><tr><th>Engine</th><th>All</th><th>Open</th></tr></thead><tbody style="cursor:default">
+      ${byE.map(([l, a, o]) => `<tr style="cursor:default"><td>${l}</td><td>${a}</td><td>${o}</td></tr>`).join('')}</tbody></table></div>
+      <p class="hint">Each case stays on the engine it started on. Same steps, same tables, two orchestrators.</p></div></div>`;
+}
+
+// ── admin ───────────────────────────────────────────────────────────────────
+function renderAdmin() {
+  const s = AMB.get(), e = s.settings.defaultEngine;
+  $('work').innerHTML = `<div class="head"><div><h1>Admin</h1><p>Demo settings. Changes apply in this browser only.</p></div></div>
+    <div class="grid2">
+      <div class="panel"><h3>Orchestration engine for new cases</h3>
+        <div class="seg"><button data-eng="temporal" class="${e === 'temporal' ? 'on' : ''}">Temporal</button><button data-eng="orkes" class="${e === 'orkes' ? 'on' : ''}">Orkes</button></div>
+        <p class="hint">Applies to new disputes and complaints only. Cases already running stay on the engine they started on — a live workflow’s state lives inside that engine, so it can’t be moved mid-flight.</p></div>
+      <div class="panel"><h3>Demo clock</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" data-adv="1">+1 day</button><button class="btn sec" data-adv="10">+10 days</button></div>
+        <p class="hint">Fast-forwards deadlines and fires due timers — e.g. a dispute waiting on an emailed voucher moves to investigation after ${AMB.VOUCHER_WAIT_DAYS} days. Clock offset: +${s.clockOffsetDays || 0} days.</p></div>
+      <div class="panel"><h3>Email intake</h3><button class="btn sec" id="simEmail">Simulate unmatched email</button>
+        <p class="hint">Adds an email with no case number to the Unmatched email queue, for staff to link to a case.</p></div>
+      <div class="panel"><h3>Reset</h3><button class="btn bad" id="reset">Reset demo data</button>
+        <p class="hint">Restores the seed cases in this browser. The public build resets nightly.</p></div>
+    </div>`;
+  document.querySelectorAll('[data-eng]').forEach(b => b.onclick = () => { AMB.setDefaultEngine(b.dataset.eng); render(); });
+  document.querySelectorAll('[data-adv]').forEach(b => b.onclick = () => { AMB.advance(+b.dataset.adv); render(); });
+  $('simEmail').onclick = () => { AMB.simulateUnmatchedEmail(); ui.view = 'queues'; ui.queue = 'triage'; render(); };
+  $('reset').onclick = () => { if (confirm('Reset all demo cases in this browser?')) { AMB.reset(); render(); } };
+}
+
+function render() {
+  document.querySelectorAll('.views button').forEach(b => b.classList.toggle('on', b.dataset.view === ui.view));
+  renderRail();
+  if (ui.view === 'lead') return renderLead();
+  if (ui.view === 'admin') return renderAdmin();
+  ui.caseId ? renderCase() : renderQueue();
+}
+AMB.onChange(render);
+render();
+</script>
+</body>
+</html>

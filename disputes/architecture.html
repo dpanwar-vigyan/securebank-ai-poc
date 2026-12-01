@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Card Disputes &amp; Complaints — Architecture</title>
+<meta name="description" content="Dual-engine case orchestration for card disputes and complaints: Box for documents and AI, Temporal or Orkes per case, a bring-your-own work platform for staff queues.">
+<style>
+  :root { --ink: #0f172a; --ink-2: #475569; --ink-3: #64748b; --line: #e2e8f0; --bg: #f8fafc; --card: #fff;
+          --red: #d5121e; --box: #0061d5; --temporal: #111827; --orkes: #5b3fd6; --ok: #15803d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: Inter, "Segoe UI", Arial, sans-serif; line-height: 1.55; }
+  a { color: var(--box); }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; max-width: 1180px; margin: 0 auto; padding: 14px 16px 0; }
+  .brand { display: flex; align-items: baseline; gap: 10px; color: var(--ink); text-decoration: none; }
+  .brand b { font-size: 17px; }
+  .pill { white-space: nowrap; font-size: 11px; font-weight: 600; letter-spacing: .4px; color: var(--red); background: #fdecee; padding: 3px 9px; border-radius: 999px; }
+  .topbar nav { display: flex; gap: 4px; font-size: 13px; overflow-x: auto; }
+  .topbar nav a { color: var(--ink-2); padding: 6px 10px; border-radius: 8px; text-decoration: none; white-space: nowrap; }
+  .topbar nav a:hover { background: #eef2f7; color: var(--ink); }
+  .topbar nav a.active { color: var(--red); background: #fdecee; font-weight: 600; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+  header.hero { padding: 36px 0 12px; }
+  .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 1.6px; color: var(--ink-3); text-transform: uppercase; }
+  h1 { font-size: 36px; line-height: 1.15; letter-spacing: -.8px; margin: 8px 0 12px; max-width: 860px; }
+  .lede { font-size: 17px; color: var(--ink-2); max-width: 820px; margin: 0 0 18px; }
+  .ctas { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .cta { display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; border-radius: 9px; font-weight: 600; font-size: 14px; text-decoration: none; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+  .cta.red { background: var(--red); border-color: var(--red); color: #fff; }
+  .cta.dark { background: #374151; border-color: #374151; color: #fff; }
+  .toc { display: flex; gap: 6px; flex-wrap: wrap; margin: 22px 0 6px; font-size: 13px; }
+  .toc a { color: var(--ink-2); text-decoration: none; border: 1px solid var(--line); background: #fff; padding: 5px 10px; border-radius: 999px; }
+  .toc a:hover { color: var(--ink); border-color: #cbd5e1; }
+  section { padding: 30px 0 6px; }
+  h2 { font-size: 24px; letter-spacing: -.4px; margin: 0 0 6px; }
+  h3 { font-size: 16px; margin: 0 0 6px; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  .sub { font-size: 15px; color: var(--ink-2); max-width: 820px; margin-bottom: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .diagram { padding: 12px; overflow-x: auto; }
+  .diagram svg { display: block; width: 100%; min-width: 760px; height: auto; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; background: #fff; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--ink-3); background: #f8fafc; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  .tbl { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 14px; }
+  .flow span { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; font-weight: 600; }
+  .flow i { color: #94a3b8; font-style: normal; }
+  .flow span.ai { border-color: #bcd5f5; background: #eef5fe; color: var(--box); }
+  .flow span.hu { border-color: #e5d5b8; background: #fff8ec; color: #92400e; }
+  .flow span.end { border-color: #bbe3c8; background: #effaf2; color: var(--ok); }
+  .flow span.tm { border-color: #fde68a; background: #fffbea; color: #92400e; }
+  ul.tight { margin: 6px 0 12px; padding-left: 18px; color: var(--ink-2); }
+  ul.tight li { margin: 3px 0; }
+  .eng { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; color: #fff; }
+  .eng.t { background: var(--temporal); } .eng.o { background: var(--orkes); }
+  code { background: #eef2f7; padding: 1px 6px; border-radius: 5px; font-size: 12.5px; }
+  .callout { border-left: 4px solid var(--red); background: #fff; border-radius: 8px; padding: 14px 16px; margin: 6px 0 14px; }
+  .callout p { margin: 0; color: var(--ink); }
+  .status td:first-child { white-space: nowrap; }
+  .st { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .st.done { background: #e4f3ea; color: var(--ok); } .st.next { background: #fff1da; color: #a15c00; } .st.todo { background: #eef2f7; color: var(--ink-3); }
+  .credit { font-size: 13px; color: var(--ink-3); text-align: center; padding: 34px 16px 30px; }
+  .credit a { color: var(--ink); font-weight: 600; text-decoration: none; }
+  @media (max-width: 820px) {
+    h1 { font-size: 28px; } .grid2, .grid3 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <a class="brand" href="/"><b>AskMyBank</b><span class="pill">DISPUTES + COMPLAINTS</span></a>
+  <nav aria-label="Main">
+    <a href="/">Home</a>
+    <a href="architecture.html" class="active" aria-current="page">Architecture</a>
+    <a href="portal.html">Customer portal</a>
+    <a href="ops.html">Operations console</a>
+    <a href="../chat-box.html">Box demo</a>
+  </nav>
+</div>
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">Accelerator design · v0.1</div>
+  <h1>Card disputes and complaints, orchestrated end to end — on Temporal or Orkes</h1>
+  <p class="lede">Customers lodge a dispute or complaint and send their receipts by upload or email. Box stores every document and its AI reads the vouchers. A durable workflow runs each case to its deadlines, and staff work their queues in whatever work platform the bank already uses.</p>
+  <div class="ctas">
+    <a class="cta red" href="portal.html">Customer portal prototype →</a>
+    <a class="cta dark" href="ops.html">Operations console prototype →</a>
+    <a class="cta" href="https://github.com/dpanwar-vigyan/securebank-ai-poc/blob/main/BACKLOG.md" target="_blank" rel="noopener">Delivery backlog ↗</a>
+  </div>
+  <nav class="toc" aria-label="Contents">
+    <a href="#overview">Overview</a><a href="#lifecycles">Lifecycles</a><a href="#engines">Two engines</a><a href="#email">Email intake</a>
+    <a href="#box">Box AI</a><a href="#queues">Staff queues</a><a href="#data">Data &amp; APIs</a><a href="#guardrails">Guardrails</a><a href="#enterprise">Demo → enterprise</a><a href="#status">Status</a>
+  </nav>
+</header>
+
+<!-- ── Overview ─────────────────────────────────────────────────────────── -->
+<section id="overview">
+  <h2>How it fits together</h2>
+  <p class="sub">Four layers: <b>channels</b> where customers and staff act, a thin <b>case API and event router</b>, the <b>orchestration engine</b> that owns each case, and <b>shared steps</b> that do the work against the bank’s systems. Each case runs on exactly one engine, chosen when it is created.</p>
+  <div class="card diagram">
+  <svg viewBox="0 0 1180 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Channels feed a case API and event router, which starts and signals a Temporal or Orkes workflow per case. Workflows call shared Lambda steps that use the card system, Box, MotherDuck and Bedrock, and create staff tasks in a work queue.">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker>
+      <marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d5121e"/></marker>
+    </defs>
+    <style>
+      text { font-family: Inter, "Segoe UI", Arial, sans-serif; fill: #0f172a; }
+      .col { font-size: 12px; font-weight: 700; letter-spacing: 1.4px; fill: #64748b; }
+      .h { font-size: 15px; font-weight: 700; } .s { font-size: 12px; fill: #475569; } .w { fill: #fff; }
+      .bx { fill: #fff; stroke: #cbd5e1; stroke-width: 1.2; }
+      .ln { stroke: #94a3b8; stroke-width: 1.6; fill: none; }
+      .lr { stroke: #d5121e; stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+    </style>
+    <text class="col" x="20" y="30">CHANNELS</text>
+    <text class="col" x="290" y="30">CASE API + ROUTER</text>
+    <text class="col" x="560" y="30">ORCHESTRATION</text>
+    <text class="col" x="850" y="30">SHARED STEPS + SYSTEMS</text>
+
+    <!-- channels -->
+    <rect class="bx" x="20" y="50" width="220" height="70" rx="10" style="stroke:#d5121e"/>
+    <text class="h" x="36" y="78">Customer portal</text><text class="s" x="36" y="98">Lodge · upload · track cases</text>
+    <rect class="bx" x="20" y="140" width="220" height="70" rx="10"/>
+    <text class="h" x="36" y="168">Email (SES inbound)</text><text class="s" x="36" y="188">case+DSP…@ → voucher</text>
+    <rect class="bx" x="20" y="230" width="220" height="70" rx="10"/>
+    <text class="h" x="36" y="258">Card system</text><text class="s" x="36" y="278">Merchant / scheme responses</text>
+    <rect class="bx" x="20" y="400" width="220" height="70" rx="10" style="stroke:#374151"/>
+    <text class="h" x="36" y="428">Operations console</text><text class="s" x="36" y="448">Queues · case workspace</text>
+    <rect class="bx" x="20" y="490" width="220" height="70" rx="10" style="stroke-dasharray:5 4"/>
+    <text class="h" x="36" y="518">Appian · Pega · ServiceNow</text><text class="s" x="36" y="538">Same task interface (optional)</text>
+
+    <!-- router -->
+    <rect class="bx" x="290" y="90" width="220" height="170" rx="12" style="stroke:#0f172a;stroke-width:1.6"/>
+    <text class="h" x="306" y="120">Case API + event router</text>
+    <text class="s" x="306" y="144">POST /cases → start workflow</text>
+    <text class="s" x="306" y="164">POST /cases/{id}/events</text>
+    <text class="s" x="306" y="184">→ look up cases.engine</text>
+    <text class="s" x="306" y="204">→ signal Temporal / complete</text>
+    <text class="s" x="306" y="222">   the waiting Orkes task</text>
+    <text class="s" x="306" y="244">Every event also → case_events</text>
+
+    <rect class="bx" x="290" y="400" width="220" height="160" rx="12" style="stroke:#374151;stroke-width:1.6"/>
+    <text class="h" x="306" y="430">Work queue</text>
+    <text class="s" x="306" y="454">work_tasks · queues · SLA</text>
+    <text class="s" x="306" y="474">create · claim · complete · cancel</text>
+    <text class="s" x="306" y="498">Adapter per engine:</text>
+    <text class="s" x="306" y="518">complete → Temporal Update</text>
+    <text class="s" x="306" y="538">complete → Orkes task API</text>
+
+    <!-- engines -->
+    <rect x="560" y="70" width="240" height="130" rx="12" fill="#111827"/>
+    <text class="h w" x="578" y="100">Temporal</text>
+    <text class="s" x="578" y="124" style="fill:#cbd5e1">Workflow per case (code)</text>
+    <text class="s" x="578" y="144" style="fill:#cbd5e1">Signals / Updates for events</text>
+    <text class="s" x="578" y="164" style="fill:#cbd5e1">Timers: voucher wait, deadlines</text>
+    <text class="s" x="578" y="184" style="fill:#cbd5e1">Worker on Fargate Spot</text>
+    <rect x="560" y="230" width="240" height="130" rx="12" fill="#5b3fd6"/>
+    <text class="h w" x="578" y="260">Orkes Conductor</text>
+    <text class="s" x="578" y="284" style="fill:#e0d9ff">Workflow per case (visual)</text>
+    <text class="s" x="578" y="304" style="fill:#e0d9ff">HTTP tasks call the same steps</text>
+    <text class="s" x="578" y="324" style="fill:#e0d9ff">Wait tasks + timeouts</text>
+    <text class="s" x="578" y="344" style="fill:#e0d9ff">No worker to run</text>
+    <text class="s" x="580" y="388" style="font-weight:700;fill:#d5121e">Pinned per case at creation</text>
+    <text class="s" x="580" y="406">Admin default applies to new cases only</text>
+
+    <!-- steps -->
+    <rect class="bx" x="850" y="50" width="310" height="200" rx="12" style="stroke:#0f172a;stroke-width:1.4"/>
+    <text class="h" x="866" y="78">Shared Lambda steps</text>
+    <text class="s" x="866" y="102">fetch_transaction · open_box_case_folder</text>
+    <text class="s" x="866" y="122">store_voucher · box_extract_voucher</text>
+    <text class="s" x="866" y="142">compare_voucher · ai_triage_complaint</text>
+    <text class="s" x="866" y="162">create_task · cancel_task</text>
+    <text class="s" x="866" y="182">provisional_credit · refund · raise_chargeback</text>
+    <text class="s" x="866" y="202">notify_customer · close_case</text>
+    <text class="s" x="866" y="230" style="font-style:italic">Written once, called by either engine</text>
+
+    <rect class="bx" x="850" y="280" width="150" height="80" rx="10" style="stroke:#0061d5"/>
+    <text class="h" x="864" y="306" style="fill:#0061d5">Box</text><text class="s" x="864" y="326">Case folders</text><text class="s" x="864" y="344">AI Extract · AI Ask</text>
+    <rect class="bx" x="1010" y="280" width="150" height="80" rx="10"/>
+    <text class="h" x="1024" y="306">Card system</text><text class="s" x="1024" y="326">Transactions (mock)</text><text class="s" x="1024" y="344">Refund · chargeback</text>
+    <rect class="bx" x="850" y="380" width="150" height="80" rx="10"/>
+    <text class="h" x="864" y="406">MotherDuck</text><text class="s" x="864" y="426">cases · case_events</text><text class="s" x="864" y="444">work_tasks</text>
+    <rect class="bx" x="1010" y="380" width="150" height="80" rx="10"/>
+    <text class="h" x="1024" y="406">Bedrock</text><text class="s" x="1024" y="426">Nova Lite triage</text><text class="s" x="1024" y="444">and drafting</text>
+    <rect class="bx" x="850" y="480" width="310" height="80" rx="10" style="stroke-dasharray:5 4"/>
+    <text class="h" x="864" y="506">Enterprise knowledge (existing lane)</text><text class="s" x="864" y="526">Box → Temporal pipeline → vector index</text><text class="s" x="864" y="544">“Similar past disputes” for investigators</text>
+
+    <!-- arrows: channels → router -->
+    <path class="ln" d="M240,85 C265,85 265,140 288,140" marker-end="url(#ar)"/>
+    <path class="ln" d="M240,175 L288,175" marker-end="url(#ar)"/>
+    <path class="ln" d="M240,265 C265,265 265,215 288,215" marker-end="url(#ar)"/>
+    <!-- router → engines -->
+    <path class="ln" d="M510,140 C535,140 535,135 558,135" marker-end="url(#ar)"/>
+    <path class="ln" d="M510,210 C535,210 535,295 558,295" marker-end="url(#ar)"/>
+    <!-- engines → steps -->
+    <path class="ln" d="M800,135 L848,135" marker-end="url(#ar)"/>
+    <path class="ln" d="M800,295 C825,295 825,190 848,190" marker-end="url(#ar)"/>
+    <!-- steps → systems -->
+    <path class="ln" d="M925,250 L925,278" marker-end="url(#ar)"/>
+    <path class="ln" d="M1085,250 L1085,278" marker-end="url(#ar)"/>
+    <!-- engines → work queue (create task) -->
+    <path class="lr" d="M560,345 C530,345 538,440 512,440" marker-end="url(#arR)"/>
+    <text class="s" x="548" y="446" style="fill:#d5121e">create_task</text>
+    <!-- work queue ↔ console -->
+    <path class="ln" d="M290,450 L242,450" marker-end="url(#ar)"/>
+    <path class="ln" d="M242,425 C262,425 262,425 288,425" marker-end="url(#ar)"/>
+    <path class="ln" d="M290,530 L242,525" marker-end="url(#ar)" style="stroke-dasharray:4 4"/>
+    <!-- work queue → router (decision) -->
+    <path class="lr" d="M400,400 L400,262" marker-end="url(#arR)"/>
+    <text class="s" x="408" y="340" style="fill:#d5121e">decision → engine</text>
+  </svg>
+  </div>
+</section>
+
+<!-- ── Lifecycles ───────────────────────────────────────────────────────── -->
+<section id="lifecycles">
+  <h2>Case lifecycles</h2>
+  <p class="sub">Timers below are illustrative demo values. In a real bank they come from the card scheme rules and the bank’s complaints policy.</p>
+  <div class="grid2">
+    <div class="card">
+      <h3>Card dispute</h3>
+      <div class="flow"><span>Lodged</span><i>→</i><span>Fetch transaction</span><i>→</i><span>Open Box case folder</span><i>→</i><span class="tm">Wait for voucher ≤ 10 days</span></div>
+      <div class="flow"><span>Voucher arrives</span><i>→</i><span class="ai">Box AI Extract</span><i>→</i><span class="ai">Compare with transaction</span></div>
+      <div class="flow"><span class="end">Supports, ≤ $250 → auto-refund</span><span class="hu">Supports, larger → investigator</span><span class="hu">Doesn’t support → investigator</span><span class="hu">Goods not received → chargeback</span></div>
+      <ul class="tight">
+        <li><b>Unrecognised transactions</b> skip the voucher and go straight to investigation.</li>
+        <li><b>Investigator actions:</b> refund, raise chargeback, request info (pauses on the customer), escalate for approval, decline.</li>
+        <li><b>Deadlines run in the engine</b> because they trigger actions: voucher wait lapses → investigation; resolution deadline → escalation.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Complaint</h3>
+      <div class="flow"><span>Lodged</span><i>→</i><span class="ai">AI triage: category, severity, vulnerability</span><i>→</i><span>Acknowledge ≤ 1 business day</span></div>
+      <div class="flow"><span class="hu">Investigate + draft response</span><i>→</i><span class="hu">Team lead approval</span><i>→</i><span class="end">Final response ≤ 30 days</span></div>
+      <ul class="tight">
+        <li><b>Vulnerability indicators</b> (hardship, illness, scams) raise priority and flag the case for careful handling.</li>
+        <li><b>“Request info”</b> pauses the case until the customer replies; the clock keeps running.</li>
+        <li><b>The draft response</b> can be pre-written by the model and edited by the investigator.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ── Engines ──────────────────────────────────────────────────────────── -->
+<section id="engines">
+  <h2>Two engines, one set of steps</h2>
+  <p class="sub">The same dispute runs on <span class="eng t">Temporal</span> or <span class="eng o">Orkes</span>. The business logic lives in shared Lambda steps — the same pattern as the existing document pipelines — so the two flows can’t drift apart. Only the orchestration is written twice.</p>
+  <div class="callout"><p><b>Why a running case can’t switch engines:</b> a live workflow’s state — which step it is on, its timers, its retry history — lives inside the engine, not in the case table. The admin setting chooses the engine for <b>new</b> cases; every case keeps its engine for life. A real migration is done by draining: new cases go to the new engine while old ones finish where they started.</p></div>
+  <div class="card scroll" style="padding:0"><table>
+    <thead><tr><th></th><th><span class="eng t">Temporal</span></th><th><span class="eng o">Orkes</span></th></tr></thead>
+    <tbody>
+      <tr><td><b>Flow is written as</b></td><td>Code (Python workflow)</td><td>Visual / JSON definition</td></tr>
+      <tr><td><b>Customer emails the voucher early</b></td><td>Signals are buffered — nothing is lost</td><td>The router also writes the event to <code>case_events</code>; the flow checks it before each wait step</td></tr>
+      <tr><td><b>“Voucher or 10 days, whichever first”</b></td><td>A few lines: wait on the signal with a timeout</td><td>Wait task with a timeout policy, or a loop</td></tr>
+      <tr><td><b>Staff decision comes back as</b></td><td>An Update — Appian or the console gets an immediate accept / reject</td><td>Completion of the waiting task via the task API</td></tr>
+      <tr><td><b>Built-in human tasks</b></td><td>None — tasks live in the work queue</td><td>Human task type available; the demo uses the shared queue for parity</td></tr>
+      <tr><td><b>What runs in our account</b></td><td>A small worker (Fargate Spot)</td><td>Nothing — Orkes calls the steps over HTTP</td></tr>
+      <tr><td><b>Shows best to</b></td><td>Engineering and platform teams</td><td>Operations and business owners</td></tr>
+    </tbody></table></div>
+</section>
+
+<!-- ── Email ────────────────────────────────────────────────────────────── -->
+<section id="email">
+  <h2>Email vouchers — push, not polling</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Flow</h3>
+      <div class="flow"><span>Customer emails case+DSP30012@disputes.askmybank.ai</span><i>→</i><span>SES inbound</span><i>→</i><span>S3 (raw MIME)</span><i>→</i><span>Inbound Lambda</span></div>
+      <div class="flow"><span>Parse + match case</span><i>→</i><span>Attachments → Box case folder</span><i>→</i><span>Event → router → engine</span></div>
+      <ul class="tight">
+        <li><b>Correlation:</b> the per-case reply address, or the case number in the subject.</li>
+        <li><b>No match:</b> the email goes to the <i>Unmatched email</i> queue for staff to link.</li>
+        <li><b>Own subdomain:</b> the MX record sits on <code>disputes.askmybank.ai</code>, so the main domain’s mail is untouched.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Options a bank would choose from</h3>
+      <div class="tbl scroll"><table>
+        <tr><td><b>SES inbound</b></td><td>Full email: body, headers, attachments. Used in the demo.</td></tr>
+        <tr><td><b>Microsoft 365 notifications</b></td><td>The bank’s Exchange mailbox pushes a webhook per new message. Closest to production.</td></tr>
+        <tr><td><b>Box email upload</b></td><td>Each folder has an address; attachments land in Box and the existing webhook fires. Attachments only.</td></tr>
+        <tr><td><b>IMAP poller</b></td><td>Only for legacy mailboxes that can’t push.</td></tr>
+      </table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Box ──────────────────────────────────────────────────────────────── -->
+<section id="box">
+  <h2>Where Box AI fits</h2>
+  <p class="sub">This is the “depth inside a case” lane from the <a href="../linkedin/box-architecture.html">two-lanes architecture</a>: Box AI reads the documents of one case, inside the workflow, with the documents never leaving Box.</p>
+  <div class="grid3">
+    <div class="card"><h3>Case folder</h3><p>One Box folder per case, holding vouchers, emails and the final letter. Metadata on the folder carries the case ID, type and status — the record of evidence for audit.</p></div>
+    <div class="card"><h3>Box AI Extract</h3><p>Pulls merchant, date, amount, reference, delivery or cancellation dates from the voucher. The compare step checks them against the card transaction and routes the case.</p></div>
+    <div class="card"><h3>Box AI Ask</h3><p>“Ask about this case” in the console: an investigator asks a question across every document in the folder and gets an answer with the source.</p></div>
+  </div>
+  <p style="margin-top:12px">Box AI Extract and Ask need the <b>Manage AI</b> scope on the Box app. The enterprise-wide lane stays as built: Box → Temporal pipeline → the bank’s own vector index, so investigators can also see <i>similar past disputes</i> across the archive.</p>
+</section>
+
+<!-- ── Queues ───────────────────────────────────────────────────────────── -->
+<section id="queues">
+  <h2>Staff queues — bring your own work platform</h2>
+  <p class="sub">Banks already run case work in Appian, Pega, ServiceNow or Salesforce, and operators won’t move to a new inbox because the orchestrator changed. So human work goes through a small work-queue interface with one adapter per platform.</p>
+  <div class="grid2">
+    <div class="card">
+      <h3>Who owns what</h3>
+      <ul class="tight">
+        <li><b>The engine owns the case:</b> state, automated steps, Box AI calls, scheme and regulatory deadlines.</li>
+        <li><b>The work platform owns the people:</b> queues, assignment, workload, worker SLAs, forms, team reporting.</li>
+        <li><b>Stale tasks are cancelled:</b> if a voucher arrives while a task is open, the workflow closes or updates it.</li>
+        <li><b>Task creation is idempotent:</b> keyed on case ID + step, so a retry never creates a duplicate.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Adapters</h3>
+      <div class="tbl scroll"><table>
+        <tr><td><b>Operations console</b></td><td>Built in. Queues, case workspace, team lead view. Used in the demo.</td></tr>
+        <tr><td><b>Orkes human tasks</b></td><td>Native inbox, forms and group assignment — good where no work platform exists.</td></tr>
+        <tr><td><b>Appian</b></td><td>Create task via Web API; Appian calls back on completion. An earlier polling design is in the repo’s <code>appian/</code> folder.</td></tr>
+        <tr><td><b>Pega · ServiceNow</b></td><td>Same create / complete / cancel contract.</td></tr>
+      </table></div>
+    </div>
+  </div>
+  <p style="margin-top:12px">Appian also has its own process engine. Keep its side thin — one task per case step — and let Temporal or Orkes own the flow. Two engines both moving a case forward is the classic failure.</p>
+</section>
+
+<!-- ── Data ─────────────────────────────────────────────────────────────── -->
+<section id="data">
+  <h2>Data and APIs</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Tables (MotherDuck)</h3>
+      <div class="tbl scroll"><table>
+        <tr><td><code>cases</code></td><td>id, type, customer, engine, stage, assignee, due_at, reason / product, transaction, box_folder_id, outcome</td></tr>
+        <tr><td><code>case_events</code></td><td>case_id, at, kind, actor, payload — the audit trail and the early-event buffer</td></tr>
+        <tr><td><code>work_tasks</code></td><td>id, case_id, step, queue, assignee, status, created_at, idempotency_key</td></tr>
+        <tr><td><code>card_transactions</code></td><td>Mock card system: customer, merchant, date, amount</td></tr>
+      </table></div>
+      <p style="margin-top:10px">Only workflow steps change case state. The portal, console and router read these tables, so two engines can never act on the same case.</p>
+    </div>
+    <div class="card">
+      <h3>API</h3>
+      <div class="tbl scroll"><table>
+        <tr><td><code>POST /cases</code></td><td>Lodge a dispute or complaint; starts the workflow on the default engine</td></tr>
+        <tr><td><code>GET /customers/{id}/cases</code></td><td>Customer’s cases and status</td></tr>
+        <tr><td><code>GET /customers/{id}/transactions</code></td><td>Mock card transactions</td></tr>
+        <tr><td><code>POST /cases/{id}/events</code></td><td>Router: voucher, reply, merchant response</td></tr>
+        <tr><td><code>GET /tasks?queue=</code></td><td>Queue view</td></tr>
+        <tr><td><code>POST /tasks/{id}/claim</code></td><td>Claim, or get next task</td></tr>
+        <tr><td><code>POST /tasks/{id}/complete</code></td><td>Staff decision → engine adapter</td></tr>
+        <tr><td><code>PUT /admin/settings</code></td><td>Default engine; demo reset</td></tr>
+      </table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Guardrails ───────────────────────────────────────────────────────── -->
+<section id="guardrails">
+  <h2>Guardrails for a public demo</h2>
+  <div class="grid3">
+    <div class="card"><h3>Fictional data only</h3><p>Fictional bank, customers and card numbers. A banner asks visitors not to enter real details. Personas instead of logins.</p></div>
+    <div class="card"><h3>No open uploads</h3><p>Visitors pick sample receipts (one that supports the claim, one that doesn’t). Real uploads, if enabled, are PDF or image, ≤ 5 MB, throttled, into a quarantine folder.</p></div>
+    <div class="card"><h3>Cost caps</h3><p>Route throttles, Lambda concurrency caps and the existing Bedrock budget stop. Demo data resets nightly.</p></div>
+  </div>
+</section>
+
+<!-- ── Enterprise ───────────────────────────────────────────────────────── -->
+<section id="enterprise">
+  <h2>Demo → enterprise</h2>
+  <div class="card scroll" style="padding:0"><table>
+    <thead><tr><th>Concern</th><th>In the demo</th><th>In a bank</th></tr></thead>
+    <tbody>
+      <tr><td>Card system</td><td>Mock transactions API</td><td>Card platform / issuer processor APIs, scheme dispute portals</td></tr>
+      <tr><td>Documents and AI</td><td>Box case folders, Box AI Extract / Ask</td><td>Same — Box as the governed content store</td></tr>
+      <tr><td>Orchestration</td><td>Temporal Cloud or Orkes Cloud, chosen per case</td><td>The bank’s standard engine (cloud or self-hosted)</td></tr>
+      <tr><td>Staff queues</td><td>Built-in operations console</td><td>Appian, Pega, ServiceNow or Salesforce via the adapter</td></tr>
+      <tr><td>Email intake</td><td>SES inbound on a subdomain</td><td>Microsoft 365 / Exchange change notifications</td></tr>
+      <tr><td>Case data</td><td>MotherDuck</td><td>The bank’s case store or Snowflake</td></tr>
+      <tr><td>Models</td><td>Bedrock Nova Lite</td><td>The bank’s model garden, under its guardrails</td></tr>
+    </tbody></table></div>
+</section>
+
+<!-- ── Status ───────────────────────────────────────────────────────────── -->
+<section id="status">
+  <h2>Delivery status</h2>
+  <p class="sub">Tracked in the <a href="https://github.com/dpanwar-vigyan/securebank-ai-poc/blob/main/BACKLOG.md" target="_blank" rel="noopener">project backlog</a>.</p>
+  <div class="card scroll status" style="padding:0"><table>
+    <tbody>
+      <tr><td><span class="st done">Live</span></td><td><b>Phase 0 — Design and clickable prototype.</b> This document, the customer portal and the operations console, running on fake data in the browser.</td></tr>
+      <tr><td><span class="st next">Next</span></td><td><b>Phase 1 — Shared core.</b> Case tables, case API, event router, work queue, mock card system; screens wired to real APIs.</td></tr>
+      <tr><td><span class="st todo">Planned</span></td><td><b>Phase 2 — Temporal dispute workflow.</b> Signals, Updates, timers, routing.</td></tr>
+      <tr><td><span class="st todo">Planned</span></td><td><b>Phase 3 — Orkes dispute workflow</b> on the same steps, plus a parity test across both engines.</td></tr>
+      <tr><td><span class="st todo">Planned</span></td><td><b>Phase 4 — Email intake and Box AI.</b> SES inbound, Box case folders, AI Extract and Ask.</td></tr>
+      <tr><td><span class="st todo">Planned</span></td><td><b>Phase 5 — Complaints workflow.</b> Triage, approvals, regulatory clocks.</td></tr>
+      <tr><td><span class="st todo">Optional</span></td><td><b>Phase 6 — Appian adapter</b> as a second inbox behind the work queue.</td></tr>
+    </tbody></table></div>
+</section>
+</div>
+
+<div class="credit">Built by Dinesh Singh Panwar · <a href="https://kshetra.studio" target="_blank" rel="noopener">Kshetra Studio</a></div>
+</body>
+</html>
