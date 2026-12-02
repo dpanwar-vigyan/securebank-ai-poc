@@ -61,6 +61,20 @@ Parameters:
     Type: String
     Default: ""
     NoEcho: true
+  CasesApiBase:
+    Type: String
+    Default: https://5kgrkt1kdk.execute-api.us-east-1.amazonaws.com
+  OrkesApiUrl:
+    Type: String
+    Default: https://developer.orkescloud.com/api
+  OrkesKeyId:
+    Type: String
+    Default: ""
+    NoEcho: true
+  OrkesKeySecret:
+    Type: String
+    Default: ""
+    NoEcho: true
   WorkerImageUri:
     Type: String
     Description: ECR image for the Temporal worker (see deploy_box.sh)
@@ -105,7 +119,16 @@ Resources:
           BOX_ENTERPRISE_ID: !Ref BoxEnterpriseId
           BOX_WEBHOOK_PRIMARY_KEY: !Ref BoxWebhookPrimaryKey
           BOX_WEBHOOK_SECONDARY_KEY: !Ref BoxWebhookSecondaryKey
+          CASES_TABLE: !Ref CasesTable
+          ORKES_API_URL: !Ref OrkesApiUrl
+          ORKES_KEY_ID: !Ref OrkesKeyId
+          ORKES_KEY_SECRET: !Ref OrkesKeySecret
+          # This stack's own API URL, passed to Orkes so its HTTP tasks can call /case-steps
+          # (a parameter, because !Ref BoxApi here would be a circular dependency)
+          CASES_API_BASE: !Ref CasesApiBase
       Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref CasesTable
         - Statement:
             - Effect: Allow
               Action:
@@ -144,12 +167,54 @@ Resources:
             ApiId: !Ref BoxApi
             Path: /ask
             Method: POST
+        # Lodging starts a workflow — throttled like /ask, plus a daily cap in code
+        Cases:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BoxApi
+            Path: /cases
+            Method: POST
         Proxy:
           Type: HttpApi
           Properties:
             ApiId: !Ref BoxApi
             Path: /{proxy+}
             Method: ANY
+
+  # ── Card disputes & complaints: case store ─────────────────────────────────
+  CasesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+
+  # Nightly demo reset: terminate case workflows, wipe and reseed (14:00 UTC ≈ midnight Sydney)
+  CaseResetRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Reset the disputes and complaints demo data nightly
+      ScheduleExpression: "cron(0 14 * * ? *)"
+      State: ENABLED
+      Targets:
+        - Id: ResetCases
+          Arn: !GetAtt BoxFunction.Arn
+          Input: '{"source": "case_reset"}'
+
+  CaseResetPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt BoxFunction.Arn
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt CaseResetRule.Arn
 
   BoxApi:
     Type: AWS::Serverless::HttpApi
@@ -161,6 +226,9 @@ Resources:
       # Every question calls Bedrock — keep the public chat to 1/s so a script can't run up a bill
       RouteSettings:
         "POST /ask":
+          ThrottlingBurstLimit: 5
+          ThrottlingRateLimit: 1
+        "POST /cases":
           ThrottlingBurstLimit: 5
           ThrottlingRateLimit: 1
       CorsConfiguration:

@@ -104,7 +104,7 @@
   <h2>How it fits together</h2>
   <p class="sub">Four layers: <b>channels</b> where customers and staff act, a thin <b>case API and event router</b>, the <b>orchestration engine</b> that owns each case, and <b>shared steps</b> that do the work against the bank’s systems. Each case runs on exactly one engine, chosen when it is created.</p>
   <div class="card diagram">
-  <svg viewBox="0 0 1180 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Channels feed a case API and event router, which starts and signals a Temporal or Orkes workflow per case. Workflows call shared Lambda steps that use the card system, Box, MotherDuck and Bedrock, and create staff tasks in a work queue.">
+  <svg viewBox="0 0 1180 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Channels feed a case API and event router, which starts and signals a Temporal or Orkes workflow per case. Workflows call shared Lambda steps that use the card system, Box, DynamoDB and Bedrock, and create staff tasks in a work queue.">
     <defs>
       <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker>
       <marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d5121e"/></marker>
@@ -184,7 +184,7 @@
     <rect class="bx" x="1010" y="280" width="150" height="80" rx="10"/>
     <text class="h" x="1024" y="306">Card system</text><text class="s" x="1024" y="326">Transactions (mock)</text><text class="s" x="1024" y="344">Refund · chargeback</text>
     <rect class="bx" x="850" y="380" width="150" height="80" rx="10"/>
-    <text class="h" x="864" y="406">MotherDuck</text><text class="s" x="864" y="426">cases · case_events</text><text class="s" x="864" y="444">work_tasks</text>
+    <text class="h" x="864" y="406">DynamoDB</text><text class="s" x="864" y="426">cases · case_events</text><text class="s" x="864" y="444">work_tasks</text>
     <rect class="bx" x="1010" y="380" width="150" height="80" rx="10"/>
     <text class="h" x="1024" y="406">Bedrock</text><text class="s" x="1024" y="426">Nova Lite triage</text><text class="s" x="1024" y="444">and drafting</text>
     <rect class="bx" x="850" y="480" width="310" height="80" rx="10" style="stroke-dasharray:5 4"/>
@@ -255,9 +255,10 @@
     <thead><tr><th></th><th><span class="eng t">Temporal</span></th><th><span class="eng o">Orkes</span></th></tr></thead>
     <tbody>
       <tr><td><b>Flow is written as</b></td><td>Code (Python workflow)</td><td>Visual / JSON definition</td></tr>
-      <tr><td><b>Customer emails the voucher early</b></td><td>Signals are buffered — nothing is lost</td><td>The router also writes the event to <code>case_events</code>; the flow checks it before each wait step</td></tr>
-      <tr><td><b>“Voucher or 10 days, whichever first”</b></td><td>A few lines: wait on the signal with a timeout</td><td>Wait task with a timeout policy, or a loop</td></tr>
-      <tr><td><b>Staff decision comes back as</b></td><td>An Update — Appian or the console gets an immediate accept / reject</td><td>Completion of the waiting task via the task API</td></tr>
+      <tr><td><b>Customer emails the voucher early</b></td><td>Signals are buffered — nothing is lost</td><td>If the flow is between steps, the router parks the event on the case; the next step drains it before waiting</td></tr>
+      <tr><td><b>“Voucher or 10 days, whichever first”</b></td><td>Wait on the signal with a timeout</td><td>A Wait task with a duration, completed early by the router</td></tr>
+      <tr><td><b>Staff decision comes back as</b></td><td>An Update — the workflow validates it and the console gets an immediate accept / reject</td><td>Completion of the <code>wait_decision</code> task via the task API</td></tr>
+      <tr><td><b>Resolution-deadline timer</b></td><td>Runs in parallel with the case, flags it overdue</td><td>Not modelled yet — would need a fork branch or a scheduled sweep</td></tr>
       <tr><td><b>Built-in human tasks</b></td><td>None — tasks live in the work queue</td><td>Human task type available; the demo uses the shared queue for parity</td></tr>
       <tr><td><b>What runs in our account</b></td><td>A small worker (Fargate Spot)</td><td>Nothing — Orkes calls the steps over HTTP</td></tr>
       <tr><td><b>Shows best to</b></td><td>Engineering and platform teams</td><td>Operations and business owners</td></tr>
@@ -334,14 +335,14 @@
   <h2>Data and APIs</h2>
   <div class="grid2">
     <div class="card">
-      <h3>Tables (MotherDuck)</h3>
+      <h3>Case store (DynamoDB, one table)</h3>
       <div class="tbl scroll"><table>
-        <tr><td><code>cases</code></td><td>id, type, customer, engine, stage, assignee, due_at, reason / product, transaction, box_folder_id, outcome</td></tr>
-        <tr><td><code>case_events</code></td><td>case_id, at, kind, actor, payload — the audit trail and the early-event buffer</td></tr>
-        <tr><td><code>work_tasks</code></td><td>id, case_id, step, queue, assignee, status, created_at, idempotency_key</td></tr>
-        <tr><td><code>card_transactions</code></td><td>Mock card system: customer, merchant, date, amount</td></tr>
+        <tr><td><code>CASE#id · META</code></td><td>The case: type, customer, engine, stage, assignee, due date, reason / product, transaction, voucher, comparison, decision</td></tr>
+        <tr><td><code>CASE#id · EVT#…</code></td><td>case_events — the audit trail shown in the timeline</td></tr>
+        <tr><td><code>CASE#id · TASK#…</code></td><td>work_tasks — queue, assignee, status; ids come from the workflow, so a retried step can’t create a duplicate</td></tr>
+        <tr><td><code>CUST#id · TXN#…</code></td><td>Mock card system transactions</td></tr>
       </table></div>
-      <p style="margin-top:10px">Only workflow steps change case state. The portal, console and router read these tables, so two engines can never act on the same case.</p>
+      <p style="margin-top:10px">Case handling is transactional — small reads and updates on every click — so it lives in on-demand DynamoDB. Analytics on cases belongs in MotherDuck or Snowflake. Only workflow steps change case state; the portal, console and router read it, so two engines can never act on the same case.</p>
     </div>
     <div class="card">
       <h3>API</h3>
@@ -349,11 +350,12 @@
         <tr><td><code>POST /cases</code></td><td>Lodge a dispute or complaint; starts the workflow on the default engine</td></tr>
         <tr><td><code>GET /customers/{id}/cases</code></td><td>Customer’s cases and status</td></tr>
         <tr><td><code>GET /customers/{id}/transactions</code></td><td>Mock card transactions</td></tr>
-        <tr><td><code>POST /cases/{id}/events</code></td><td>Router: voucher, reply, merchant response</td></tr>
-        <tr><td><code>GET /tasks?queue=</code></td><td>Queue view</td></tr>
-        <tr><td><code>POST /tasks/{id}/claim</code></td><td>Claim, or get next task</td></tr>
-        <tr><td><code>POST /tasks/{id}/complete</code></td><td>Staff decision → engine adapter</td></tr>
-        <tr><td><code>PUT /admin/settings</code></td><td>Default engine; demo reset</td></tr>
+        <tr><td><code>POST /cases/{id}/events</code></td><td>Router: voucher, customer reply</td></tr>
+        <tr><td><code>GET /work</code> · <code>GET /cases/{id}</code></td><td>Queues and the case workspace</td></tr>
+        <tr><td><code>POST /work/next</code> · <code>…/claim</code></td><td>Get next task, or claim one</td></tr>
+        <tr><td><code>POST /work/cases/{id}/complete</code></td><td>Staff decision → engine adapter</td></tr>
+        <tr><td><code>POST /case-steps/{step}</code></td><td>The shared steps, for Orkes HTTP tasks (key-protected)</td></tr>
+        <tr><td><code>POST /work/admin/…</code></td><td>Default engine, fast time, demo reset</td></tr>
       </table></div>
     </div>
   </div>
@@ -380,7 +382,7 @@
       <tr><td>Orchestration</td><td>Temporal Cloud or Orkes Cloud, chosen per case</td><td>The bank’s standard engine (cloud or self-hosted)</td></tr>
       <tr><td>Staff queues</td><td>Built-in operations console</td><td>Appian, Pega, ServiceNow or Salesforce via the adapter</td></tr>
       <tr><td>Email intake</td><td>SES inbound on a subdomain</td><td>Microsoft 365 / Exchange change notifications</td></tr>
-      <tr><td>Case data</td><td>MotherDuck</td><td>The bank’s case store or Snowflake</td></tr>
+      <tr><td>Case data</td><td>DynamoDB (cases) · MotherDuck (analytics)</td><td>The bank’s case store; analytics in Snowflake</td></tr>
       <tr><td>Models</td><td>Bedrock Nova Lite</td><td>The bank’s model garden, under its guardrails</td></tr>
     </tbody></table></div>
 </section>
@@ -391,12 +393,12 @@
   <p class="sub">Tracked in the <a href="https://github.com/dpanwar-vigyan/securebank-ai-poc/blob/main/BACKLOG.md" target="_blank" rel="noopener">project backlog</a>.</p>
   <div class="card scroll status" style="padding:0"><table>
     <tbody>
-      <tr><td><span class="st done">Live</span></td><td><b>Phase 0 — Design and clickable prototype.</b> This document, the customer portal and the operations console, running on fake data in the browser.</td></tr>
-      <tr><td><span class="st next">Next</span></td><td><b>Phase 1 — Shared core.</b> Case tables, case API, event router, work queue, mock card system; screens wired to real APIs.</td></tr>
-      <tr><td><span class="st todo">Planned</span></td><td><b>Phase 2 — Temporal dispute workflow.</b> Signals, Updates, timers, routing.</td></tr>
-      <tr><td><span class="st todo">Planned</span></td><td><b>Phase 3 — Orkes dispute workflow</b> on the same steps, plus a parity test across both engines.</td></tr>
-      <tr><td><span class="st todo">Planned</span></td><td><b>Phase 4 — Email intake and Box AI.</b> SES inbound, Box case folders, AI Extract and Ask.</td></tr>
-      <tr><td><span class="st todo">Planned</span></td><td><b>Phase 5 — Complaints workflow.</b> Triage, approvals, regulatory clocks.</td></tr>
+      <tr><td><span class="st done">Live</span></td><td><b>Phase 0 — Design and prototype.</b> This document and both screens.</td></tr>
+      <tr><td><span class="st done">Live</span></td><td><b>Phase 1 — Shared core.</b> DynamoDB case store, case API, event router, work queue, mock card system, nightly reset; screens on the real API.</td></tr>
+      <tr><td><span class="st done">Live</span></td><td><b>Phase 2 — Temporal case workflow.</b> One workflow per case: signals, Updates, voucher and deadline timers, routing. Fast demo time (a day lasts a minute).</td></tr>
+      <tr><td><span class="st done">Live</span></td><td><b>Phase 3 — Orkes case workflow</b> on the same steps; engine chosen per case in Admin.</td></tr>
+      <tr><td><span class="st next">Next</span></td><td><b>Phase 4 — Email intake and Box AI.</b> SES inbound, Box case folders, AI Extract and Ask.</td></tr>
+      <tr><td><span class="st next">Partly live</span></td><td><b>Phase 5 — Complaints.</b> Running on the same case workflow (triage, investigate, approve, 30-day clock); model-based triage and drafting to come.</td></tr>
       <tr><td><span class="st todo">Optional</span></td><td><b>Phase 6 — Appian adapter</b> as a second inbox behind the work queue.</td></tr>
     </tbody></table></div>
 </section>

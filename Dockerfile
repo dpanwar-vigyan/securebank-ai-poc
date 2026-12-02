@@ -11,6 +11,7 @@ RUN pip install --no-cache-dir -r requirements-lambda.txt && \
 # Copy application source
 COPY lambda_handler.py .
 COPY rag/ ./rag/
+COPY casework/ ./casework/
 
 # Copy entire temporal workflows subtree — hitl_client imports workflow + signal types
 COPY workflows/temporal/ ./workflows/temporal/

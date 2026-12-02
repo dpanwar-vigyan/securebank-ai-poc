@@ -17,6 +17,9 @@ from temporalio.worker import Worker
 from workflows.temporal.box_pipeline import TASK_QUEUE, VECTOR_TASK_QUEUE
 from workflows.temporal.box_pipeline.activities import ACTIVITIES, FUNCTION_NAME
 from workflows.temporal.box_pipeline.workflow import BoxDocumentPipeline
+from workflows.temporal.cases import TASK_QUEUE as CASE_TASK_QUEUE
+from workflows.temporal.cases.activities import ACTIVITIES as CASE_ACTIVITIES
+from workflows.temporal.cases.workflow import CaseWorkflow
 from workflows.temporal.config import TEMPORAL_NAMESPACE, get_client
 
 
@@ -42,8 +45,17 @@ async def main():
             activity_executor=pool,
             max_concurrent_activities=1,
         )
-        print(f"Polling {TASK_QUEUE} and {VECTOR_TASK_QUEUE}", flush=True)
-        await asyncio.gather(pipeline.run(), vectors.run())
+        # Disputes + complaints: one long-running workflow per case
+        cases = Worker(
+            client,
+            task_queue=CASE_TASK_QUEUE,
+            workflows=[CaseWorkflow],
+            activities=CASE_ACTIVITIES,
+            activity_executor=pool,
+            max_concurrent_activities=4,
+        )
+        print(f"Polling {TASK_QUEUE}, {VECTOR_TASK_QUEUE} and {CASE_TASK_QUEUE}", flush=True)
+        await asyncio.gather(pipeline.run(), vectors.run(), cases.run())
 
 
 if __name__ == "__main__":

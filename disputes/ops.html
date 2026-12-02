@@ -115,6 +115,12 @@
   .credit { font-size: 11.5px; color: var(--ink-3); padding: 8px 10px; }
   .credit a { color: var(--ink-2); font-weight: 600; text-decoration: none; }
   .hide { display: none !important; }
+  a.btn { text-decoration: none; display: inline-block; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1c1f24; color: #fff; padding: 12px 18px;
+           border-radius: 10px; font-size: 14px; max-width: calc(100% - 32px); box-shadow: 0 6px 24px rgba(0,0,0,.2); z-index: 10; }
+  .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid var(--panel-2); border-top-color: var(--ink);
+          border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   @media (max-width: 1100px) { .grid3 { grid-template-columns: 1fr 1fr; } .grid3 > :last-child { grid-column: 1 / -1; } }
   @media (max-width: 760px) {
     .layout { grid-template-columns: 1fr; }
@@ -151,113 +157,152 @@
   <section class="work" id="work"></section>
 </div>
 
-<script src="demo-store.js?v=2"></script>
+<div class="toast hide" id="toast" role="alert"></div>
+<script src="cases-api.js?v=3"></script>
 <script>
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const DAY = 86400000;
-let ui = { view: 'queues', queue: 'disputes', caseId: null, mine: false, answer: null };
+const esc = AMB.esc;
+let ui = { view: 'queues', queue: 'disputes', caseId: null, mine: false, answer: null, busy: false };
+let data = { cases: [], emails: [], settings: {}, engines: ['temporal'], now: Date.now() / 1000 };
+let current = null;   // case detail with events
 try { const p = localStorage.getItem('amb-ops-persona'); if (p) $('persona').value = p; } catch (e) {}
 const me = () => $('persona').value;
 const isLead = () => me() === 'Jordan Lee';
 $('persona').onchange = () => { try { localStorage.setItem('amb-ops-persona', me()); } catch (e) {} render(); };
-
 document.querySelectorAll('.views button').forEach(b => b.onclick = () => { ui.view = b.dataset.view; ui.caseId = null; render(); });
 
-const customer = id => AMB.CUSTOMERS[id]?.name || id;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('hide'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hide'), 6000); }
 const open = c => !['resolved', 'declined'].includes(c.stage);
+const nowS = () => data.now + (Date.now() / 1000 - data.loadedAt);
 function sla(c) {
-  const days = Math.ceil((c.dueAt - AMB.now()) / DAY);
-  const cls = days <= 5 ? 'r' : days <= 15 ? 'a' : 'g';
-  return `<span class="sla"><span class="dot ${cls}"></span>${days < 0 ? Math.abs(days) + 'd overdue' : days + 'd left'}</span>`;
+  const days = AMB.daysLeft(c, nowS());
+  const cls = c.overdue || days <= 5 ? 'r' : days <= 15 ? 'a' : 'g';
+  return `<span class="sla"><span class="dot ${cls}"></span>${days < 0 ? Math.abs(days) + 'd overdue' : days + 'd left'}${c.day_seconds === 60 ? ' <span class="tag">fast</span>' : ''}</span>`;
 }
-const age = c => { const d = Math.floor((AMB.now() - c.createdAt) / DAY); return d < 1 ? 'today' : d + 'd'; };
-const eng = c => `<span class="eng ${c.engine}">${AMB.ENGINES[c.engine].label}</span>`;
-const subject = c => c.type === 'dispute' ? `${esc(c.txn.merchant)}` : `${esc(c.product)} · ${esc(c.category)}`;
+const age = c => { const d = AMB.ageDays(c, nowS()); return d < 1 ? 'today' : d + 'd'; };
+const eng = c => `<span class="eng ${c.engine}">${AMB.ENGINES[c.engine]}</span>`;
+const subject = c => c.type === 'dispute' ? esc(c.txn.merchant) : `${esc(c.product)} · ${esc(c.category)}`;
+const qLabel = q => AMB.QUEUES[q]?.label || q;
+
+async function load() {
+  try { data = await AMB.get('/work'); data.loadedAt = Date.now() / 1000; }
+  catch (e) { toast(e.message); }
+}
 
 // ── rail ────────────────────────────────────────────────────────────────────
 function renderRail() {
-  const s = AMB.get();
   if (ui.view !== 'queues') { $('rail').innerHTML = railFooter(); return; }
-  const counts = {};
-  Object.keys(AMB.QUEUES).forEach(q => counts[q] = q === 'triage' ? s.emails.length : s.cases.filter(c => c.stage === q).length);
-  $('rail').innerHTML = '<h4>Work queues</h4>' + Object.entries(AMB.QUEUES).map(([k, q]) => {
-    const hot = k !== 'waiting' && s.cases.some(c => c.stage === k && (c.dueAt - AMB.now()) / DAY <= 5) || (k === 'triage' && counts[k]);
-    return `<button class="q ${ui.queue === k ? 'on' : ''}" data-q="${k}"><span>${q.label}</span><span class="n ${hot ? 'hot' : ''}">${counts[k]}</span></button>`;
-  }).join('') + `<button class="q ${ui.queue === 'closed' ? 'on' : ''}" data-q="closed"><span>Closed</span><span class="n">${s.cases.filter(c => !open(c)).length}</span></button>` + railFooter();
+  const n = q => q === 'triage' ? data.emails.length : data.cases.filter(c => c.stage === q).length;
+  const hot = q => q === 'triage' ? data.emails.length > 0 : q !== 'waiting' && data.cases.some(c => c.stage === q && (c.overdue || AMB.daysLeft(c, nowS()) <= 5));
+  $('rail').innerHTML = '<h4>Work queues</h4>' + Object.entries(AMB.QUEUES).map(([k, q]) =>
+    `<button class="q ${ui.queue === k ? 'on' : ''}" data-q="${k}"><span>${q.label}</span><span class="n ${hot(k) ? 'hot' : ''}">${n(k)}</span></button>`).join('')
+    + `<button class="q ${ui.queue === 'closed' ? 'on' : ''}" data-q="closed"><span>Closed</span><span class="n">${data.cases.filter(c => !open(c)).length}</span></button>` + railFooter();
   document.querySelectorAll('.q').forEach(b => b.onclick = () => { ui.queue = b.dataset.q; ui.caseId = null; ui.answer = null; render(); });
 }
 const railFooter = () => `<div class="prod">In production this console is your bank’s work platform — Appian, Pega or ServiceNow — behind the same task interface.</div>
-  <div class="credit">Prototype · fictional data<br>Built by Dinesh Singh Panwar · <a href="https://kshetra.studio" target="_blank" rel="noopener">Kshetra Studio</a></div>`;
+  <div class="credit">Demo · fictional data, reset nightly<br>Built by Dinesh Singh Panwar · <a href="https://kshetra.studio" target="_blank" rel="noopener">Kshetra Studio</a></div>`;
 
 // ── queue list ──────────────────────────────────────────────────────────────
 function renderQueue() {
-  const s = AMB.get();
-  if (ui.queue === 'triage') return renderTriage(s);
+  if (ui.queue === 'triage') return renderTriage();
   const q = ui.queue === 'closed' ? { label: 'Closed', hint: 'Resolved and declined cases' } : AMB.QUEUES[ui.queue];
-  let list = s.cases.filter(c => ui.queue === 'closed' ? !open(c) : c.stage === ui.queue);
+  let list = data.cases.filter(c => ui.queue === 'closed' ? !open(c) : c.stage === ui.queue);
   if (ui.mine) list = list.filter(c => c.assignee === me());
-  list.sort((a, b) => (b.triage?.vulnerable ? 1 : 0) - (a.triage?.vulnerable ? 1 : 0) || a.dueAt - b.dueAt);
+  list.sort((a, b) => ui.queue === 'closed' ? b.created_at - a.created_at
+    : ((b.triage?.vulnerable ? 1 : 0) - (a.triage?.vulnerable ? 1 : 0) || a.due_at - b.due_at));
   const canNext = !['closed', 'waiting'].includes(ui.queue);
   $('work').innerHTML = `<div class="head"><div><h1>${q.label}</h1><p>${q.hint}</p></div><div class="spacer"></div>
       <label class="toggle"><input type="checkbox" id="mine" ${ui.mine ? 'checked' : ''}> My tasks only</label>
+      <button class="btn sec" id="refresh">Refresh</button>
       ${canNext ? '<button class="btn" id="next">Get next task</button>' : ''}</div>
     <div class="tablewrap"><table><thead><tr><th>Case</th><th>Customer</th><th>Subject</th><th>Amount</th><th>Engine</th><th>Age</th><th>Deadline</th><th>Assignee</th></tr></thead>
     <tbody>${list.map(c => `<tr data-id="${c.id}">
       <td><b>${c.id}</b><div class="sub">${c.type === 'dispute' ? AMB.REASONS[c.reason].short : 'Complaint'}</div></td>
-      <td>${esc(customer(c.customerId))}</td>
+      <td>${esc(c.customer_name)}</td>
       <td>${subject(c)} ${c.triage?.vulnerable ? '<span class="tag vul">Vulnerable</span>' : c.triage ? `<span class="tag">${c.triage.severity}</span>` : ''}</td>
       <td>${c.txn ? AMB.money(c.txn.amount) : '—'}</td><td>${eng(c)}</td><td>${age(c)}</td>
       <td>${open(c) ? sla(c) : `<span class="sub">${c.stage === 'resolved' ? 'Resolved' : 'Declined'}</span>`}</td>
       <td>${c.assignee ? esc(c.assignee) : '<span class="sub">Unassigned</span>'}</td></tr>`).join('')}</tbody></table>
     ${list.length ? '' : '<div class="empty">Nothing here right now.</div>'}</div>`;
   $('mine').onchange = e => { ui.mine = e.target.checked; render(); };
-  if ($('next')) $('next').onclick = () => { const c = AMB.nextTask(ui.queue, me()); if (c) { ui.caseId = c.id; render(); } else alert('No unassigned tasks in this queue.'); };
-  document.querySelectorAll('tbody tr').forEach(r => r.onclick = () => { ui.caseId = r.dataset.id; ui.answer = null; render(); });
+  $('refresh').onclick = async () => { await load(); render(); };
+  if ($('next')) $('next').onclick = async () => {
+    try {
+      const r = await AMB.post('/work/next', { queue: ui.queue, who: me() });
+      if (r.case_id) { await openCase(r.case_id); } else toast('No unassigned tasks in this queue.');
+    } catch (e) { toast(e.message); }
+  };
+  document.querySelectorAll('tbody tr').forEach(r => r.onclick = () => openCase(r.dataset.id));
 }
 
-function renderTriage(s) {
-  const disputes = s.cases.filter(c => c.type === 'dispute' && open(c));
+function renderTriage() {
+  const disputes = data.cases.filter(c => c.type === 'dispute' && open(c) && c.stage !== 'new');
   $('work').innerHTML = `<div class="head"><div><h1>Unmatched email</h1><p>Emails to the disputes inbox with no case number in the address or subject.</p></div></div>
     <div class="tablewrap"><table><thead><tr><th>Received</th><th>From</th><th>Subject</th><th>Attachment</th><th>Link to case</th></tr></thead><tbody>
-    ${s.emails.map(e => `<tr style="cursor:default"><td>${AMB.date(e.receivedAt)}</td><td>${esc(e.from)}</td><td>${esc(e.subject)}<div class="sub">${esc(e.note)}</div></td>
+    ${data.emails.map(e => `<tr style="cursor:default"><td>${AMB.date(e.received_at)}</td><td>${esc(e.from)}</td><td>${esc(e.subject)}<div class="sub">${esc(e.note)}</div></td>
       <td>📎 ${esc(e.attachment)}</td><td><div style="display:flex;gap:6px"><select data-e="${e.id}" style="font:inherit;padding:6px;border:1px solid var(--line);border-radius:6px">
-      ${disputes.map(c => `<option value="${c.id}">${c.id} · ${esc(customer(c.customerId))} · ${esc(c.txn.merchant)}</option>`).join('')}</select>
+      ${disputes.map(c => `<option value="${c.id}">${c.id} · ${esc(c.customer_name)} · ${esc(c.txn.merchant)}</option>`).join('')}</select>
       <button class="btn sec" data-link="${e.id}">Link</button></div></td></tr>`).join('')}</tbody></table>
-    ${s.emails.length ? '' : '<div class="empty">Inbox clear. Use Admin → “Simulate unmatched email” to add one.</div>'}</div>`;
-  document.querySelectorAll('[data-link]').forEach(b => b.onclick = () => {
+    ${data.emails.length ? '' : '<div class="empty">Inbox clear. Use Admin → “Simulate unmatched email” to add one.</div>'}</div>`;
+  document.querySelectorAll('[data-link]').forEach(b => b.onclick = async () => {
     const id = document.querySelector(`select[data-e="${b.dataset.link}"]`).value;
-    AMB.linkEmail(b.dataset.link, id); ui.queue = 'disputes'; ui.caseId = id; render();
+    b.disabled = true;
+    try {
+      const before = data.cases.find(c => c.id === id);
+      await AMB.post(`/work/emails/${b.dataset.link}/link`, { who: me(), case_id: id });
+      await AMB.waitForChange(() => AMB.get(`/cases/${id}`), before?.version, null, 12000);
+      await load(); ui.queue = 'disputes'; await openCase(id);
+    } catch (e) { toast(e.message); b.disabled = false; }
   });
 }
 
 // ── case workspace ──────────────────────────────────────────────────────────
+async function openCase(id) {
+  ui.caseId = id; ui.answer = null;
+  try { current = await AMB.get(`/cases/${id}`); } catch (e) { toast(e.message); ui.caseId = null; }
+  render();
+}
+
 function renderCase() {
-  const c = AMB.find(ui.caseId);
-  if (!c) { ui.caseId = null; return renderQueue(); }
-  const queueLabel = AMB.QUEUES[c.stage]?.label || (c.stage === 'resolved' ? 'Resolved' : 'Declined');
+  const c = current;
+  if (!c || c.id !== ui.caseId) { ui.caseId = null; return renderQueue(); }
+  const queueLabel = AMB.QUEUES[c.stage]?.label || ({ resolved: 'Resolved', declined: 'Declined', new: 'Starting…' })[c.stage] || c.stage;
   const facts = c.type === 'dispute'
-    ? [['Customer', customer(c.customerId)], ['Card', AMB.CUSTOMERS[c.customerId].card], ['Amount', AMB.money(c.txn.amount)], ['Reason', AMB.REASONS[c.reason].short], ['Queue', queueLabel], ['Deadline', open(c) ? sla(c) : '—']]
-    : [['Customer', customer(c.customerId)], ['Product', c.product], ['Category', c.category], ['Wants', c.outcome || '—'], ['Queue', queueLabel], ['Final response', open(c) ? sla(c) : '—']];
-  $('work').innerHTML = `<button class="back" id="back">← Back to ${esc(AMB.QUEUES[ui.queue]?.label || 'queue')}</button>
-    <div class="casehead"><h1>${c.id} · ${subject(c)}</h1>${eng(c)}
-      <button class="btn sec" disabled title="Live link to the running workflow from phase 2">Open in ${AMB.ENGINES[c.engine].label} ↗</button>
-      ${c.assignee ? `<span class="sub" style="color:var(--ink-3)">Assigned to ${esc(c.assignee)}</span>` : open(c) && c.stage !== 'waiting' ? '<button class="btn sec" id="claim">Claim</button>' : ''}</div>
+    ? [['Customer', c.customer_name], ['Card', c.card], ['Amount', AMB.money(c.txn.amount)], ['Reason', AMB.REASONS[c.reason].short], ['Queue', queueLabel], ['Deadline', open(c) ? sla(c) : '—']]
+    : [['Customer', c.customer_name], ['Product', c.product], ['Category', c.category], ['Wants', c.outcome || '—'], ['Queue', queueLabel], ['Final response', open(c) ? sla(c) : '—']];
+  const link = c.engine_link ? `<a class="btn sec" href="${esc(c.engine_link)}" target="_blank" rel="noopener" title="Opens the running workflow — needs access to the ${AMB.ENGINES[c.engine]} account">Open in ${AMB.ENGINES[c.engine]} ↗</a>` : '';
+  $('work').innerHTML = `<button class="back" id="back">← Back to ${esc(qLabel(ui.queue === 'closed' ? 'Closed' : ui.queue))}</button>
+    <div class="casehead"><h1>${c.id} · ${subject(c)}</h1>${eng(c)}${link}
+      ${c.assignee ? `<span class="sub" style="color:var(--ink-3)">Assigned to ${esc(c.assignee)}</span>` : c.open_task && c.stage !== 'approvals' ? '<button class="btn sec" id="claim">Claim</button>' : ''}
+      <button class="btn sec" id="reload">Refresh</button></div>
     <div class="facts">${facts.map(([k, v]) => `<div>${k}<b>${typeof v === 'string' && v.startsWith('<span') ? v : esc(v)}</b></div>`).join('')}</div>
     <div class="grid3">
       <div class="panel"><h3>Timeline</h3><ul class="tl">${c.events.slice().reverse().map(e =>
-        `<li class="${e.kind}"><time>${new Date(e.t).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${e.actor !== 'system' ? ` · <span class="who">${esc(e.actor)}</span>` : ''}</time>${esc(e.text)}</li>`).join('')}</ul></div>
+        `<li class="${e.kind}"><time>${AMB.time(e.t)}${e.actor !== 'system' ? ` · <span class="who">${esc(e.actor)}</span>` : ''}</time>${esc(e.text)}</li>`).join('')}</ul></div>
       <div class="panel">${c.type === 'dispute' ? evidence(c) : complaintDetail(c)}${askBox(c)}</div>
-      <div class="panel"><h3>Decision</h3>${decisionPanel(c)}</div>
+      <div class="panel"><h3>Decision</h3>${ui.busy ? '<div class="lock"><span class="spin"></span>Waiting for the workflow to move the case on…</div>' : decisionPanel(c)}</div>
     </div>`;
-  $('back').onclick = () => { ui.caseId = null; render(); };
-  if ($('claim')) $('claim').onclick = () => { AMB.claim(c.id, me()); render(); };
+  $('back').onclick = async () => { ui.caseId = null; await load(); render(); };
+  $('reload').onclick = () => openCase(c.id);
+  if ($('claim')) $('claim').onclick = async () => {
+    try { await AMB.post(`/work/cases/${c.id}/claim`, { who: me() }); await openCase(c.id); load(); } catch (e) { toast(e.message); }
+  };
   if ($('askBtn')) { const go = () => { ui.answer = answer(c, $('askQ').value); render(); }; $('askBtn').onclick = go; $('askQ').onkeydown = e => { if (e.key === 'Enter') go(); }; }
-  document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
-    const note = $('note') ? $('note').value.trim() : '';
-    if (b.dataset.act === 'request_info' && !note) { $('note').focus(); $('note').placeholder = 'Say what you need from the customer'; return; }
-    AMB.decide(c.id, b.dataset.act, note, me()); ui.answer = null; render();
-  });
+  document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => decide(c, b.dataset.act));
+}
+
+async function decide(c, action) {
+  const note = $('note') ? $('note').value.trim() : '';
+  if (action === 'request_info' && !note) { $('note').focus(); $('note').placeholder = 'Say what you need from the customer'; return; }
+  ui.busy = true; render();
+  try {
+    await AMB.post(`/work/cases/${c.id}/complete`, { who: me(), task_id: c.open_task, action, note });
+    const next = await AMB.waitForChange(() => AMB.get(`/cases/${c.id}`), null, x => x.open_task !== c.open_task || x.stage !== c.stage, 15000);
+    if (next) current = next;
+  } catch (e) { toast(e.message); }
+  ui.busy = false;
+  await load();
+  render();
 }
 
 function evidence(c) {
@@ -265,10 +310,9 @@ function evidence(c) {
   let html = `<h3>Evidence</h3><div class="doc"><div class="dh"><b>Card transaction</b><span class="sub" style="color:var(--ink-3)">${x.id}</span></div>
     <dl class="kv"><dt>Merchant</dt><dd>${esc(x.merchant)}</dd><dt>Date</dt><dd>${AMB.date(x.date)}</dd><dt>Amount</dt><dd>${AMB.money(x.amount)}</dd></dl></div>`;
   if (c.description) html += `<div class="doc"><b>Customer says</b><div style="margin-top:4px">“${esc(c.description)}”</div></div>`;
-  if (!v) return html + `<div class="doc"><b>Voucher</b><div class="sub" style="color:var(--ink-3);margin-top:4px">${c.reason === 'not_recognised' ? 'Not needed — unauthorised transaction.' : c.stage === 'waiting' ? `Waiting for the customer to email it (timer running).` : 'None received.'}</div></div>`;
-  html += `<div class="doc"><div class="dh"><b>${esc(v.docType)} <span class="sub" style="color:var(--ink-3);font-weight:400">· via ${v.source}</span></b>
-    <a href="#" onclick="return false" title="Box preview link in phase 4">Open in Box ↗</a></div>
-    <div class="sub" style="color:var(--ink-3)">Fields extracted by Box AI · ${esc(v.note)}</div></div>`;
+  if (!v) return html + `<div class="doc"><b>Voucher</b><div class="sub" style="color:var(--ink-3);margin-top:4px">${c.reason === 'not_recognised' ? 'Not needed — unauthorised transaction.' : c.stage === 'waiting' ? `Waiting for the customer to email it to ${esc(c.reply_address)} (timer running).` : 'None received.'}</div></div>`;
+  html += `<div class="doc"><div class="dh"><b>${esc(v.doc_type)}</b><span class="sub" style="color:var(--ink-3)">ref ${esc(v.ref)}</span></div>
+    <div class="sub" style="color:var(--ink-3)">Fields extracted (simulated — Box AI Extract in phase 4) · ${esc(v.note)}</div></div>`;
   if (c.compare) html += `<table class="cmp"><thead><tr><th>Check</th><th>Card</th><th>Voucher</th><th></th></tr></thead><tbody>
     ${c.compare.checks.map(k => `<tr><td>${k.label}</td><td>${esc(k.txn)}</td><td>${esc(k.voucher)}</td><td class="${k.ok ? 'ok' : 'no'}">${k.ok ? '✓' : '✗'}</td></tr>`).join('')}</tbody></table>
     <div class="verdict ${c.compare.supports ? 'yes' : 'no'}"><b>${c.compare.supports ? 'Supports the claim' : 'Doesn’t support the claim'}:</b> ${esc(c.compare.why)}</div>`;
@@ -279,32 +323,34 @@ function complaintDetail(c) {
   const t = c.triage;
   return `<h3>Complaint</h3><div class="doc"><b>Customer says</b><div style="margin-top:4px">“${esc(c.description)}”</div>
     <div class="sub" style="color:var(--ink-3);margin-top:8px">Wants: ${esc(c.outcome || '—')} · Contact by ${esc(c.contact || 'email')}</div></div>
-    <div class="doc"><b>AI triage</b><dl class="kv" style="margin-top:6px"><dt>Category</dt><dd>${esc(t.category)}</dd><dt>Severity</dt><dd>${t.severity}</dd>
+    <div class="doc"><b>Triage</b> <span class="sub" style="color:var(--ink-3)">(${t.method === 'rules' ? 'rules — model triage in phase 5' : 'Nova Lite'})</span><dl class="kv" style="margin-top:6px"><dt>Category</dt><dd>${esc(t.category)}</dd><dt>Severity</dt><dd>${t.severity}</dd>
     <dt>Vulnerability</dt><dd>${t.vulnerable ? '<span class="tag vul">Possible — handle with care</span>' : 'No indicators'}</dd></dl></div>`;
 }
 
 function askBox(c) {
   return `<h3 style="margin-top:16px">Ask about this case</h3>
     <div class="ask"><input id="askQ" placeholder="${c.type === 'dispute' ? 'e.g. What amount does the receipt show?' : 'e.g. Summarise the complaint'}"><button class="btn sec" id="askBtn">Ask</button></div>
-    ${ui.answer ? `<div class="answer">${esc(ui.answer)}<small>Box AI Ask over the case folder — simulated in the prototype</small></div>` : ''}`;
+    ${ui.answer ? `<div class="answer">${esc(ui.answer)}<small>Box AI Ask over the case folder — simulated until phase 4</small></div>` : ''}`;
 }
 
 function answer(c, q) {
   q = (q || '').toLowerCase();
-  if (c.type === 'complaint') return `${customer(c.customerId)} complains about ${c.category.toLowerCase()} on their ${c.product.toLowerCase()}: “${c.description}” They want: ${c.outcome || 'not stated'}.${c.triage.vulnerable ? ' The wording suggests possible vulnerability.' : ''}`;
+  if (c.type === 'complaint') return `${c.customer_name} complains about ${c.category.toLowerCase()} on their ${c.product.toLowerCase()}: “${c.description}” They want: ${c.outcome || 'not stated'}.${c.triage.vulnerable ? ' The wording suggests possible vulnerability.' : ''}`;
   const v = c.voucher;
   if (!v) return 'There is no voucher in the case folder yet, so I can only see the card transaction.';
-  if (/amount|total|price|cost/.test(q)) return `The ${v.docType.toLowerCase()} shows ${AMB.money(v.amount)}; the card was charged ${AMB.money(c.txn.amount)}.`;
-  if (/date|when|deliver|cancel/.test(q)) return v.cancelledOn ? `The cancellation email is dated ${AMB.date(v.cancelledOn)}; the charge was on ${AMB.date(c.txn.date)}.`
-    : v.deliveryDue ? `Delivery was promised by ${AMB.date(v.deliveryDue)}${v.delivered ? `, and the courier shows it signed for on ${AMB.date(v.delivered)}` : ' and there is no proof of delivery'}.`
-    : `The ${v.docType.toLowerCase()} is dated ${AMB.date(v.date)}.`;
-  return `The case folder holds a ${v.docType.toLowerCase()} from ${v.merchant} (ref ${v.ref}): ${v.note}. ${c.compare ? c.compare.why + '.' : ''}`;
+  if (/amount|total|price|cost/.test(q)) return `The ${v.doc_type.toLowerCase()} shows ${AMB.money(v.amount)}; the card was charged ${AMB.money(c.txn.amount)}.`;
+  if (/date|when|deliver|cancel/.test(q)) return v.cancelled_on ? `The cancellation email is dated ${AMB.date(v.cancelled_on)}; the charge was on ${AMB.date(c.txn.date)}.`
+    : v.delivery_due ? `Delivery was promised by ${AMB.date(v.delivery_due)}${v.delivered ? `, and the courier shows it signed for on ${AMB.date(v.delivered)}` : ' and there is no proof of delivery'}.`
+    : `The ${v.doc_type.toLowerCase()} is dated ${AMB.date(v.date)}.`;
+  return `The case folder holds a ${v.doc_type.toLowerCase()} from ${v.merchant} (ref ${v.ref}): ${v.note}. ${c.compare ? c.compare.why + '.' : ''}`;
 }
 
 function decisionPanel(c) {
   if (!open(c)) return `<div class="doc"><b>${c.stage === 'resolved' ? 'Resolved' : 'Declined'}</b><div style="margin-top:4px">${esc(c.decision?.note || '')}</div>
     <div class="sub" style="color:var(--ink-3);margin-top:6px">by ${esc(c.decision?.by || 'workflow')}</div></div>`;
-  if (c.stage === 'waiting') return `<div class="lock">Paused until the customer replies${c.waitingFor === 'voucher' ? ' or the voucher timer fires' : ''}. The ${AMB.ENGINES[c.engine].label} workflow is waiting — no one needs to watch it.</div>`;
+  if (c.stage === 'new') return `<div class="lock"><span class="spin"></span>The workflow is opening this case…</div>`;
+  if (c.stage === 'waiting') return `<div class="lock">Paused until the customer replies${c.waiting_for === 'voucher' ? ' or the voucher timer fires' : ''}. The ${AMB.ENGINES[c.engine]} workflow is waiting — no one needs to watch it.</div>`;
+  if (!c.open_task) return `<div class="lock"><span class="spin"></span>The workflow is moving this case on… <a href="#" onclick="openCase('${c.id}');return false">Refresh</a></div>`;
   if (c.assignee && c.assignee !== me() && c.stage !== 'approvals') return `<div class="lock">Assigned to ${esc(c.assignee)}.</div>`;
   if (!c.assignee && c.stage !== 'approvals') return `<div class="lock">Claim this case to act on it.</div>`;
   const B = (act, label, cls = 'sec') => `<button class="btn ${cls}" data-act="${act}">${label}</button>`;
@@ -312,58 +358,65 @@ function decisionPanel(c) {
   if (c.stage === 'disputes') acts = B('refund', 'Refund customer', 'ok') + B('chargeback', 'Raise chargeback') + B('request_info', 'Request info from customer') + B('escalate', 'Escalate to team lead') + B('decline', 'Decline', 'bad');
   if (c.stage === 'chargeback') acts = B('chargeback_won', 'Chargeback won — refund', 'ok') + B('chargeback_lost', 'Chargeback lost — decline', 'bad');
   if (c.stage === 'complaints') { noteLabel = 'Draft response'; acts = B('send_for_approval', 'Send response for approval', 'ok') + B('request_info', 'Request info from customer'); }
+  const proposed = `<div class="doc"><b>Proposed:</b> ${esc(c.decision?.note || '(no note)')}<div class="sub" style="color:var(--ink-3);margin-top:4px">by ${esc(c.decision?.by || '')}</div></div>`;
   if (c.stage === 'approvals') {
-    if (!isLead()) return `<div class="doc"><b>Proposed:</b> ${esc(c.decision?.note || '')}<div class="sub" style="color:var(--ink-3);margin-top:4px">by ${esc(c.decision?.by || '')}</div></div><div class="lock">Waiting for team lead approval. Switch persona to Jordan Lee to approve.</div>`;
-    return `<div class="doc"><b>Proposed:</b> ${esc(c.decision?.note || '')}<div class="sub" style="color:var(--ink-3);margin-top:4px">by ${esc(c.decision?.by || '')}</div></div>
-      <label style="font-size:13px;font-weight:600">Note (optional)</label><textarea id="note"></textarea><div class="acts">${B('approve', 'Approve', 'ok')}${B('send_back', 'Send back')}</div>`;
+    if (!isLead()) return proposed + `<div class="lock">Waiting for team lead approval. Switch persona to Jordan Lee to approve.</div>`;
+    return proposed + `<label style="font-size:13px;font-weight:600">Note (optional)</label><textarea id="note"></textarea><div class="acts">${B('approve', 'Approve', 'ok')}${B('send_back', 'Send back')}</div>`;
   }
   return `<label style="font-size:13px;font-weight:600">${noteLabel}</label><textarea id="note" placeholder="${c.stage === 'complaints' ? 'Dear customer, …' : ''}"></textarea>
-    <div class="acts">${acts}</div><p class="hint">Your decision completes the task in our work queue; the router passes it to the ${AMB.ENGINES[c.engine].label} workflow, which moves the case on.</p>`;
+    <div class="acts">${acts}</div><p class="hint">Your decision completes task ${esc(c.open_task)} in the work queue; the router hands it to the ${AMB.ENGINES[c.engine]} workflow, which moves the case on.</p>`;
 }
 
 // ── team lead ───────────────────────────────────────────────────────────────
 function renderLead() {
-  const s = AMB.get(), all = s.cases, op = all.filter(open);
-  const atRisk = op.filter(c => c.stage !== 'waiting' && (c.dueAt - AMB.now()) / DAY <= 5).length;
-  const disputesClosed = all.filter(c => c.type === 'dispute' && !open(c));
-  const auto = disputesClosed.filter(c => c.decision?.by === 'workflow').length;
-  const byQ = Object.entries(AMB.QUEUES).map(([k, q]) => [q.label, k === 'triage' ? s.emails.length : op.filter(c => c.stage === k).length]);
+  const all = data.cases, op = all.filter(open);
+  const atRisk = op.filter(c => c.stage !== 'waiting' && (c.overdue || AMB.daysLeft(c, nowS()) <= 5)).length;
+  const closedDisputes = all.filter(c => c.type === 'dispute' && !open(c));
+  const auto = closedDisputes.filter(c => c.decision?.by === 'workflow').length;
+  const byQ = Object.entries(AMB.QUEUES).map(([k, q]) => [q.label, k === 'triage' ? data.emails.length : op.filter(c => c.stage === k).length]);
   const max = Math.max(1, ...byQ.map(x => x[1]));
-  const byE = ['temporal', 'orkes'].map(e => [AMB.ENGINES[e].label, all.filter(c => c.engine === e).length, op.filter(c => c.engine === e).length]);
-  $('work').innerHTML = `<div class="head"><div><h1>Team lead view</h1><p>All open work across disputes and complaints.</p></div></div>
+  const byE = Object.keys(AMB.ENGINES).map(e => [AMB.ENGINES[e], all.filter(c => c.engine === e).length, op.filter(c => c.engine === e).length]);
+  $('work').innerHTML = `<div class="head"><div><h1>Team lead view</h1><p>All open work across disputes and complaints.</p></div><div class="spacer"></div><button class="btn sec" id="refresh">Refresh</button></div>
     <div class="tiles">
       <div class="tile"><div class="l">Open cases</div><div class="v">${op.length}</div></div>
       <div class="tile"><div class="l">Due within 5 days</div><div class="v" style="color:${atRisk ? 'var(--bad)' : 'inherit'}">${atRisk}</div></div>
       <div class="tile"><div class="l">Awaiting approval</div><div class="v">${op.filter(c => c.stage === 'approvals').length}</div></div>
-      <div class="tile"><div class="l">Disputes auto-resolved</div><div class="v">${disputesClosed.length ? Math.round(auto / disputesClosed.length * 100) : 0}%</div></div>
+      <div class="tile"><div class="l">Disputes auto-resolved</div><div class="v">${closedDisputes.length ? Math.round(auto / closedDisputes.length * 100) : 0}%</div></div>
       <div class="tile"><div class="l">Vulnerable customers</div><div class="v">${op.filter(c => c.triage?.vulnerable).length}</div></div>
     </div>
     <div class="grid2"><div class="panel"><h3>Open work by queue</h3><div class="bars">${byQ.map(([l, n]) => `<div class="barrow"><span>${l}</span><span class="bar"><i style="width:${n / max * 100}%"></i></span><b>${n}</b></div>`).join('')}</div></div>
-      <div class="panel"><h3>Cases by engine</h3><div class="tablewrap"><table><thead><tr><th>Engine</th><th>All</th><th>Open</th></tr></thead><tbody style="cursor:default">
+      <div class="panel"><h3>Cases by engine</h3><div class="tablewrap"><table><thead><tr><th>Engine</th><th>All</th><th>Open</th></tr></thead><tbody>
       ${byE.map(([l, a, o]) => `<tr style="cursor:default"><td>${l}</td><td>${a}</td><td>${o}</td></tr>`).join('')}</tbody></table></div>
       <p class="hint">Each case stays on the engine it started on. Same steps, same tables, two orchestrators.</p></div></div>`;
+  $('refresh').onclick = async () => { await load(); render(); };
 }
 
 // ── admin ───────────────────────────────────────────────────────────────────
 function renderAdmin() {
-  const s = AMB.get(), e = s.settings.defaultEngine;
-  $('work').innerHTML = `<div class="head"><div><h1>Admin</h1><p>Demo settings. Changes apply in this browser only.</p></div></div>
+  const s = data.settings, e = s.default_engine, orkesOn = data.engines.includes('orkes');
+  $('work').innerHTML = `<div class="head"><div><h1>Admin</h1><p>Demo settings — shared by everyone using the demo.</p></div></div>
     <div class="grid2">
       <div class="panel"><h3>Orchestration engine for new cases</h3>
-        <div class="seg"><button data-eng="temporal" class="${e === 'temporal' ? 'on' : ''}">Temporal</button><button data-eng="orkes" class="${e === 'orkes' ? 'on' : ''}">Orkes</button></div>
+        <div class="seg"><button data-eng="temporal" class="${e === 'temporal' ? 'on' : ''}">Temporal</button><button data-eng="orkes" class="${e === 'orkes' ? 'on' : ''}" ${orkesOn ? '' : 'disabled title="Orkes arrives in phase 3"'}>Orkes${orkesOn ? '' : ' (soon)'}</button></div>
         <p class="hint">Applies to new disputes and complaints only. Cases already running stay on the engine they started on — a live workflow’s state lives inside that engine, so it can’t be moved mid-flight.</p></div>
-      <div class="panel"><h3>Demo clock</h3>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" data-adv="1">+1 day</button><button class="btn sec" data-adv="10">+10 days</button></div>
-        <p class="hint">Fast-forwards deadlines and fires due timers — e.g. a dispute waiting on an emailed voucher moves to investigation after ${AMB.VOUCHER_WAIT_DAYS} days. Clock offset: +${s.clockOffsetDays || 0} days.</p></div>
+      <div class="panel"><h3>Demo time</h3>
+        <label class="toggle"><input type="checkbox" id="fast" ${s.fast_time ? 'checked' : ''}> Fast time for new cases: one day lasts a minute</label>
+        <p class="hint">Real workflow timers, shortened. A dispute waiting on an emailed voucher moves to investigation after 10 “days” — ten minutes — and deadlines count down in minutes. Cases marked <span class="tag">fast</span>.</p></div>
       <div class="panel"><h3>Email intake</h3><button class="btn sec" id="simEmail">Simulate unmatched email</button>
         <p class="hint">Adds an email with no case number to the Unmatched email queue, for staff to link to a case.</p></div>
       <div class="panel"><h3>Reset</h3><button class="btn bad" id="reset">Reset demo data</button>
-        <p class="hint">Restores the seed cases in this browser. The public build resets nightly.</p></div>
+        <p class="hint">Stops every running case workflow and reseeds the demo. Also runs nightly.</p></div>
     </div>`;
-  document.querySelectorAll('[data-eng]').forEach(b => b.onclick = () => { AMB.setDefaultEngine(b.dataset.eng); render(); });
-  document.querySelectorAll('[data-adv]').forEach(b => b.onclick = () => { AMB.advance(+b.dataset.adv); render(); });
-  $('simEmail').onclick = () => { AMB.simulateUnmatchedEmail(); ui.view = 'queues'; ui.queue = 'triage'; render(); };
-  $('reset').onclick = () => { if (confirm('Reset all demo cases in this browser?')) { AMB.reset(); render(); } };
+  const save = async body => { try { data.settings = await AMB.post('/work/admin/settings', body); render(); } catch (err) { toast(err.message); } };
+  document.querySelectorAll('[data-eng]').forEach(b => b.onclick = () => save({ default_engine: b.dataset.eng }));
+  $('fast').onchange = ev => save({ fast_time: ev.target.checked });
+  $('simEmail').onclick = async () => { try { await AMB.post('/work/admin/simulate-email'); await load(); ui.view = 'queues'; ui.queue = 'triage'; render(); } catch (err) { toast(err.message); } };
+  $('reset').onclick = async () => {
+    if (!confirm('Reset the demo for everyone? Running case workflows are stopped and the seed cases recreated.')) return;
+    $('reset').disabled = true; $('reset').textContent = 'Resetting…';
+    try { await AMB.post('/work/admin/reset'); await new Promise(r => setTimeout(r, 3000)); await load(); toast('Demo reset.'); } catch (err) { toast(err.message); }
+    render();
+  };
 }
 
 function render() {
@@ -373,8 +426,15 @@ function render() {
   if (ui.view === 'admin') return renderAdmin();
   ui.caseId ? renderCase() : renderQueue();
 }
-AMB.onChange(render);
-render();
+window.openCase = openCase;
+
+// keep queue views fresh; never re-render under someone typing in a case
+setInterval(async () => {
+  if (document.hidden || ui.caseId || ui.view === 'admin') return;
+  await load(); render();
+}, 8000);
+$('work').innerHTML = '<div class="empty">Loading work queues…</div>';
+load().then(render);
 </script>
 </body>
 </html>

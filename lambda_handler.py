@@ -978,6 +978,14 @@ def pipeline_queue_status(x_backoffice_key: str = Header(default="")):
     }
 
 
+# ── Card disputes & complaints (casework/) ───────────────────────────────────
+# Customer portal, operations console and Orkes HTTP tasks. Needs CASES_TABLE,
+# so only the Box stack serves it; elsewhere the routes simply aren't mounted.
+if os.getenv("CASES_TABLE"):
+    from casework.api import router as casework_router
+    app.include_router(casework_router)
+
+
 # ── Lambda handler ────────────────────────────────────────────────────────────
 # Mangum handles HTTP API Gateway events.
 # EventBridge warming pings arrive as raw JSON (not HTTP) — intercept them first.
@@ -996,6 +1004,19 @@ def handler(event, context):
         if src == "pipeline_step":
             # Temporal worker activity — IAM-authorised direct invoke, no API Gateway 30s limit
             return _run_pipeline_step(event["step"], event.get("args", {}))
+
+        if src == "case_step":
+            # Temporal case workflow activity — same steps Orkes reaches over HTTP
+            from casework import steps as case_steps
+            return case_steps.run(event["step"], event.get("args", {}))
+
+        if src == "case_reset":
+            # Nightly demo reset (EventBridge) — terminate case workflows, reseed
+            import asyncio
+            from casework import service as case_service
+            result = asyncio.run(case_service.reset_demo())
+            print(f"[cases] nightly reset: {result}")
+            return {"statusCode": 200, "body": json.dumps(result)}
 
         if src == "pipeline_drain":
             # Scheduled drain — every 30 min (EventBridge PipelineDrainRule)

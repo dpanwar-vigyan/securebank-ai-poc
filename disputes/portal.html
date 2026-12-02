@@ -98,6 +98,11 @@
   footer { text-align: center; font-size: 12.5px; color: var(--ink-3); padding: 0 16px 28px; }
   footer a { color: var(--ink-2); font-weight: 600; text-decoration: none; }
   .hide { display: none !important; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #222; color: #fff; padding: 12px 18px;
+           border-radius: 10px; font-size: 14px; max-width: calc(100% - 32px); box-shadow: 0 6px 24px rgba(0,0,0,.2); z-index: 10; }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--red-soft); border-top-color: var(--red);
+          border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   @media (max-width: 640px) {
     .hero h1 { font-size: 23px; }
     .row2 { grid-template-columns: 1fr; }
@@ -110,7 +115,7 @@
 </style>
 </head>
 <body>
-<div class="ribbon"><b>Demo bank — fictional data.</b> Nothing you enter leaves this browser. Please don’t type real card or personal details.</div>
+<div class="ribbon"><b>Demo bank — fictional data, reset nightly.</b> What you submit is visible to anyone using the demo. Please don’t type real card or personal details.</div>
 <header>
   <div class="bar">
     <a class="logo" href="portal.html" aria-label="AskMyBank Help Centre">
@@ -164,7 +169,7 @@
           <label class="opt"><input type="radio" name="ev" value="inconsistent"><span><b>Use demo receipt B</b><small>A sample voucher that doesn’t support the claim, so it goes to an investigator.</small></span></label>
           <label class="opt"><input type="radio" name="ev" value="email"><span><b>I’ll email it later</b><small>You’ll get an email address for this case. We’ll wait up to 10 days.</small></span></label>
         </div>
-        <div class="note">File uploads are switched off in the public demo. In the full build, receipts go to the case folder in Box and Box AI reads them.</div>
+        <div class="note">File uploads are switched off in the public demo. Next phase: receipts go to the case folder in Box and Box AI reads them.</div>
       </div>
       <div class="card hide" id="noVoucherCard">
         <div class="step">Step 3 of 3</div>
@@ -205,7 +210,7 @@
         <label class="opt"><input type="radio" name="contact" value="Secure message"><span>Secure message</span></label>
       </div>
       <div class="actions"><button class="btn" type="submit">Submit complaint</button></div>
-      <div class="note">Try mentioning hardship or losing your job — the AI triage step flags possible vulnerability and the case is prioritised.</div>
+      <div class="note">Try mentioning hardship or losing your job — the triage step flags possible vulnerability and the case is prioritised.</div>
     </form>
     <div id="complaintDone"></div>
   </section>
@@ -214,37 +219,43 @@
   <section id="tab-cases" class="hide"><div id="caseList"></div></section>
 </main>
 
-<footer>Prototype · fictional bank · Built by Dinesh Singh Panwar · <a href="https://kshetra.studio" target="_blank" rel="noopener">Kshetra Studio</a></footer>
+<footer>Demo · fictional bank · cases run on a live workflow engine · Built by Dinesh Singh Panwar · <a href="https://kshetra.studio" target="_blank" rel="noopener">Kshetra Studio</a></footer>
 
-<script src="demo-store.js?v=2"></script>
+<div class="toast hide" id="toast" role="alert"></div>
+<script src="cases-api.js?v=3"></script>
 <script>
 const CUSTOMER = 'CUS-1001';
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = AMB.esc;
 let sel = { txn: null, reason: null };
+let cases = [];
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('hide'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hide'), 6000); }
 
 // tabs
 function showTab(name) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   ['dispute', 'complaint', 'cases'].forEach(t => $('tab-' + t).classList.toggle('hide', t !== name));
-  if (name === 'cases') renderCases();
+  if (name === 'cases') loadCases();
 }
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 
-// option cards highlight
 document.addEventListener('change', e => {
   if (e.target.type !== 'radio') return;
   document.querySelectorAll(`input[name="${e.target.name}"]`).forEach(r => r.closest('.opt, .txn')?.classList.toggle('sel', r.checked));
   validate();
 });
 
-function renderTxns() {
-  const list = AMB.transactions(CUSTOMER);
-  $('txnList').innerHTML = list.map(t => `
-    <label class="txn"><input type="radio" name="txn" value="${t.id}">
-      <span class="d">${AMB.date(t.date)}</span>
-      <span class="m">${esc(t.merchant)}<br><span class="c">${esc(t.category)}</span></span>
-      <span class="a">${AMB.money(t.amount)}</span></label>`).join('');
+async function loadTxns() {
+  $('txnList').innerHTML = '<div class="empty">Loading your transactions…</div>';
+  try {
+    const { transactions } = await AMB.get(`/customers/${CUSTOMER}/transactions`);
+    $('txnList').innerHTML = transactions.map(t => `
+      <label class="txn"><input type="radio" name="txn" value="${t.id}">
+        <span class="d">${AMB.date(t.date)}</span>
+        <span class="m">${esc(t.merchant)}<br><span class="c">${esc(t.category)}</span></span>
+        <span class="a">${AMB.money(t.amount)}</span></label>`).join('') || '<div class="empty">No recent transactions.</div>';
+  } catch (e) { $('txnList').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   $('reasonList').innerHTML = Object.entries(AMB.REASONS).map(([k, r]) =>
     `<label class="opt"><input type="radio" name="reason" value="${k}"><span>${esc(r.label)}</span></label>`).join('');
 }
@@ -261,14 +272,39 @@ function validate() {
   $('dHint').textContent = ok ? '' : (!sel.txn || !sel.reason ? 'Choose a transaction and a reason to continue.' : 'Choose how you’ll send your receipt.');
 }
 
+function processing(id) {
+  return `<div class="card"><h2>Submitting ${esc(id || '')}…</h2><p class="muted" style="margin:0"><span class="spin"></span>Your request is being processed by our case workflow.</p></div>`;
+}
+
+async function submitCase(body, form, out) {
+  const btn = form.querySelector('button[type=submit]');
+  btn.disabled = true;
+  try {
+    const { id } = await AMB.post('/cases', body);
+    form.classList.add('hide');
+    out.innerHTML = processing(id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const c = await AMB.waitForChange(() => AMB.get(`/cases/${id}/customer`), null, x => x.stage !== 'new');
+    out.innerHTML = c ? confirmation(c) : `<div class="card done"><h2>Thanks — we’ve got it</h2><p class="muted">Reference ${esc(id)}. It’s still being processed — check <a href="#" onclick="showTab('cases');return false">My cases</a> shortly.</p></div>`;
+    loadCases(true);
+  } catch (e) {
+    toast(e.message);
+    btn.disabled = false;
+  }
+}
+
 $('disputeForm').onsubmit = e => {
   e.preventDefault();
-  const evidence = document.querySelector('input[name=ev]:checked')?.value;
-  const c = AMB.lodgeDispute({ customerId: CUSTOMER, txnId: sel.txn, reason: sel.reason, description: $('dDesc').value.trim(), evidence });
-  $('disputeForm').classList.add('hide');
-  $('disputeDone').innerHTML = confirmation(c);
-  updateCount();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  const needs = AMB.REASONS[sel.reason].needsVoucher;
+  submitCase({ type: 'dispute', customer_id: CUSTOMER, txn_id: sel.txn, reason: sel.reason, description: $('dDesc').value.trim(),
+    evidence: needs ? document.querySelector('input[name=ev]:checked').value : 'none' }, $('disputeForm'), $('disputeDone'));
+};
+
+$('complaintForm').onsubmit = e => {
+  e.preventDefault();
+  submitCase({ type: 'complaint', customer_id: CUSTOMER, product: $('cProduct').value, category: $('cCat').value,
+    description: $('cDesc').value.trim(), outcome: $('cOut').value.trim(),
+    contact: document.querySelector('input[name=contact]:checked').value }, $('complaintForm'), $('complaintDone'));
 };
 
 function confirmation(c) {
@@ -276,54 +312,50 @@ function confirmation(c) {
   const auto = c.stage === 'resolved';
   const what = c.type === 'complaint'
     ? 'An adviser will look into this and contact you. You’ll get our final response within 30 days.'
-    : auto ? `Good news — your receipt confirmed it. ${esc(c.decision.note.replace(/^Auto-resolved: /, ''))}.`
-    : c.stage === 'waiting' ? `Email your receipt to the address below. We’ll wait up to ${AMB.VOUCHER_WAIT_DAYS} days, then review what we have.`
+    : auto ? `Good news — your receipt confirmed it. ${esc(c.decision?.note || '')}.`
+    : c.stage === 'waiting' ? 'Email your receipt to the address below. We’ll wait up to 10 days, then review what we have.'
     : 'A disputes specialist will review this, usually within a few business days.';
   return `<div class="card done">
     <h2>${auto ? 'Resolved — refund on its way' : 'Thanks — we’ve got it'}</h2>
     <p class="muted">${what}</p>
     <dl class="kv"><dt>Reference</dt><dd>${c.id}</dd><dt>Status</dt><dd>${st}</dd>
       ${c.txn ? `<dt>Transaction</dt><dd>${esc(c.txn.merchant)} · ${AMB.money(c.txn.amount)}</dd>` : `<dt>About</dt><dd>${esc(c.product)} · ${esc(c.category)}</dd>`}
-      ${c.stage === 'waiting' ? `<dt>Email your receipt to</dt><dd><code class="addr">${AMB.replyAddress(c)}</code></dd>` : ''}</dl>
+      ${c.stage === 'waiting' && c.waiting_for === 'voucher' ? `<dt>Email your receipt to</dt><dd><code class="addr">${esc(c.reply_address)}</code></dd>` : ''}</dl>
     <div class="actions" style="margin-top:6px"><button class="btn sm" onclick="showTab('cases')">View my cases</button>
       <button class="btn ghost sm" onclick="location.reload()">Raise another</button></div></div>`;
 }
 
-$('complaintForm').onsubmit = e => {
-  e.preventDefault();
-  const c = AMB.lodgeComplaint({ customerId: CUSTOMER, product: $('cProduct').value, category: $('cCat').value,
-    description: $('cDesc').value.trim(), outcome: $('cOut').value.trim(), contact: document.querySelector('input[name=contact]:checked').value });
-  $('complaintForm').classList.add('hide');
-  $('complaintDone').innerHTML = confirmation(c);
-  updateCount();
-};
-
 // my cases
-const VISIBLE = ['created', 'voucher', 'email', 'reply', 'notify'];
-function myCases() { return AMB.get().cases.filter(c => c.customerId === CUSTOMER).sort((a, b) => b.createdAt - a.createdAt); }
-function updateCount() { $('caseCount').textContent = myCases().filter(c => !['resolved', 'declined'].includes(c.stage)).length; }
+async function loadCases(quiet) {
+  if (!quiet && !cases.length) $('caseList').innerHTML = '<div class="card empty">Loading…</div>';
+  try {
+    cases = (await AMB.get(`/customers/${CUSTOMER}/cases`)).cases;
+    $('caseCount').textContent = cases.filter(c => !['resolved', 'declined'].includes(c.stage)).length;
+    if (!$('tab-cases').classList.contains('hide')) renderCases();
+  } catch (e) { if (!quiet) $('caseList').innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }
+}
 
 function renderCases() {
-  const list = myCases();
-  if (!list.length) { $('caseList').innerHTML = '<div class="card empty">You haven’t raised anything yet.</div>'; return; }
-  $('caseList').innerHTML = list.map(c => {
+  // don't wipe a reply the customer is typing
+  if (document.activeElement && document.activeElement.id?.startsWith('reply-')) return;
+  if (!cases.length) { $('caseList').innerHTML = '<div class="card empty">You haven’t raised anything yet.</div>'; return; }
+  $('caseList').innerHTML = cases.map(c => {
     const st = AMB.customerStatus(c);
     const cls = st === 'Resolved' ? 'ok' : c.stage === 'waiting' ? 'warn' : c.stage === 'declined' ? '' : 'rev';
-    const steps = c.stage === 'waiting' ? ['Received', 'Need your help', 'Under review', 'Done']
-                                        : ['Received', 'Under review', 'Done'];
-    const at = ['resolved', 'declined'].includes(c.stage) ? steps.length - 1 : c.stage === 'waiting' ? 1 : 1;
-    const ups = c.events.filter(e => VISIBLE.includes(e.kind)).slice(-5).reverse();
+    const steps = c.stage === 'waiting' ? ['Received', 'Need your help', 'Under review', 'Done'] : ['Received', 'Under review', 'Done'];
+    const at = ['resolved', 'declined'].includes(c.stage) ? steps.length - 1 : c.stage === 'new' ? 0 : 1;
+    const ups = c.events.slice(-5).reverse();
     const title = c.type === 'dispute' ? `${esc(c.txn.merchant)} · ${AMB.money(c.txn.amount)}` : `${esc(c.product)} · ${esc(c.category)}`;
     let need = '';
-    if (c.stage === 'waiting' && c.waitingFor === 'voucher') need = `<div class="need"><b>We need your receipt.</b> Email it to <code class="addr">${AMB.replyAddress(c)}</code>
-        <div class="actions" style="margin-top:10px"><button class="btn sm" onclick="sendEmail('${c.id}',true)">Simulate emailing receipt A</button>
-        <button class="btn ghost sm" onclick="sendEmail('${c.id}',false)">Simulate emailing receipt B</button></div></div>`;
-    if (c.stage === 'waiting' && c.waitingFor === 'info') need = `<div class="need"><b>We need a bit more information.</b> ${esc(c.decision?.note || '')}
+    if (c.stage === 'waiting' && c.waiting_for === 'voucher') need = `<div class="need"><b>We need your receipt.</b> Email it to <code class="addr">${esc(c.reply_address)}</code>
+        <div class="actions" style="margin-top:10px"><button class="btn sm" onclick="sendEmail('${c.id}',true,this)">Simulate emailing receipt A</button>
+        <button class="btn ghost sm" onclick="sendEmail('${c.id}',false,this)">Simulate emailing receipt B</button></div></div>`;
+    if (c.stage === 'waiting' && c.waiting_for === 'info') need = `<div class="need"><b>We need a bit more information.</b> ${esc(c.decision?.note || '')}
         <textarea id="reply-${c.id}" style="margin-top:10px;min-height:60px" placeholder="Your reply"></textarea>
-        <div class="actions" style="margin-top:10px"><button class="btn sm" onclick="reply('${c.id}')">Send reply</button></div></div>`;
-    const outcome = ['resolved', 'declined'].includes(c.stage) && c.decision?.note ? `<p class="muted" style="margin:0 0 10px"><b>Outcome:</b> ${esc(c.decision.note.replace(/^Auto-resolved: /, ''))}</p>` : '';
+        <div class="actions" style="margin-top:10px"><button class="btn sm" onclick="reply('${c.id}',this)">Send reply</button></div></div>`;
+    const outcome = ['resolved', 'declined'].includes(c.stage) && c.decision?.note ? `<p class="muted" style="margin:0 0 10px"><b>Outcome:</b> ${esc(c.decision.note)}</p>` : '';
     return `<div class="card case"><div class="case-h"><span class="t">${c.type === 'dispute' ? 'Dispute' : 'Complaint'}: ${title}</span>
-        <span class="id">${c.id} · raised ${AMB.date(c.createdAt)}</span><span class="pill ${cls}">${st}</span></div>
+        <span class="id">${c.id} · raised ${AMB.date(c.created_at)}</span><span class="pill ${cls}">${st}</span></div>
       <div class="case-b"><div class="track">${steps.map((s, i) => `<div class="${i <= at ? 'on' : ''}">${s}</div>`).join('')}</div>
         ${outcome}<ul class="upd">${ups.map(e => `<li><time>${AMB.date(e.t)}</time><span>${esc(friendly(e))}</span></li>`).join('')}</ul>${need}</div></div>`;
   }).join('');
@@ -338,12 +370,25 @@ function friendly(e) {
   return e.text;
 }
 
-window.sendEmail = (id, ok) => { AMB.voucherByEmail(id, ok); renderCases(); updateCount(); };
-window.reply = id => { const t = $('reply-' + id).value.trim(); if (!t) return; AMB.customerReply(id, t); renderCases(); updateCount(); };
+async function afterAction(id, btn) {
+  const before = cases.find(c => c.id === id)?.stage;
+  btn.disabled = true; btn.textContent = 'Sending…';
+  await AMB.waitForChange(() => AMB.get(`/cases/${id}/customer`), null, x => x.stage !== before, 15000);
+  await loadCases(true);
+}
+window.sendEmail = async (id, ok, btn) => {
+  try { await AMB.post(`/cases/${id}/events`, { kind: 'voucher', consistent: ok }); await afterAction(id, btn); }
+  catch (e) { toast(e.message); btn.disabled = false; }
+};
+window.reply = async (id, btn) => {
+  const t = $('reply-' + id).value.trim(); if (!t) return;
+  try { await AMB.post(`/cases/${id}/events`, { kind: 'reply', text: t }); $('reply-' + id).blur(); await afterAction(id, btn); }
+  catch (e) { toast(e.message); btn.disabled = false; }
+};
 window.showTab = showTab;
 
-AMB.onChange(() => { updateCount(); if (!$('tab-cases').classList.contains('hide')) renderCases(); });
-renderTxns(); validate(); updateCount();
+setInterval(() => { if (!document.hidden && !$('tab-cases').classList.contains('hide')) loadCases(true); }, 8000);
+loadTxns(); validate(); loadCases(true);
 if (location.hash === '#cases') showTab('cases');
 </script>
 </body>

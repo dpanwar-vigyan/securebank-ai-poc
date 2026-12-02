@@ -8,7 +8,8 @@ cd "$(dirname "$0")"
 
 envval() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | sed -E 's/^ +//; s/^"(.*)"$/\1/'; }
 for v in MOTHERDUCK_TOKEN TEMPORAL_ADDRESS TEMPORAL_NAMESPACE TEMPORAL_API_KEY DEMO_API_KEY \
-         BOX_CLIENT_ID BOX_CLIENT_SECRET BOX_ENTERPRISE_ID BOX_WEBHOOK_PRIMARY_KEY BOX_WEBHOOK_SECONDARY_KEY; do
+         BOX_CLIENT_ID BOX_CLIENT_SECRET BOX_ENTERPRISE_ID BOX_WEBHOOK_PRIMARY_KEY BOX_WEBHOOK_SECONDARY_KEY \
+         ORKES_API_URL ORKES_KEY_ID ORKES_KEY_SECRET; do
   declare "$v=$(envval "$v")"
 done
 REGION=us-east-1
@@ -46,7 +47,8 @@ OVERRIDES=(
   "WorkerSubnets=$SUBNETS"
 )
 for pair in BoxClientId:BOX_CLIENT_ID BoxClientSecret:BOX_CLIENT_SECRET BoxEnterpriseId:BOX_ENTERPRISE_ID \
-            BoxWebhookPrimaryKey:BOX_WEBHOOK_PRIMARY_KEY BoxWebhookSecondaryKey:BOX_WEBHOOK_SECONDARY_KEY; do
+            BoxWebhookPrimaryKey:BOX_WEBHOOK_PRIMARY_KEY BoxWebhookSecondaryKey:BOX_WEBHOOK_SECONDARY_KEY \
+            OrkesApiUrl:ORKES_API_URL OrkesKeyId:ORKES_KEY_ID OrkesKeySecret:ORKES_KEY_SECRET; do
   param=${pair%%:*}; var=${pair##*:}
   [ -n "${!var:-}" ] && OVERRIDES+=("$param=${!var}")
 done
