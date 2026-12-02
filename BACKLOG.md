@@ -53,7 +53,7 @@ Design: [disputes/architecture.html](disputes/architecture.html) (online at askm
 - [x] Admin dial `autonomy`: **Manual** (kill switch — AI paused, every case to a person, workflows keep running) / **Assist** (AI recommends, a person decides) / **Express** (low-risk straight through)
 - [x] Applies at the next step of every case, including running ones; console shows a kill-switch / assist banner; reset restores Express
 - [ ] Per-step dial (e.g. triage on Express while refunds stay on Assist) and an auto-refund limit setting
-- [ ] LinkedIn video: sources in `linkedin/disputes-video/` (script, film.html, render/encode tooling)
+- [x] LinkedIn video (~100 s, narrated, subtitled) — sources kept locally in `linkedin/disputes-video/` (not committed, like the other LinkedIn media)
 
 ### Phase 4 — Email intake and Box AI
 - [ ] SES inbound on a subdomain; MX record in Cloudflare (main domain mail untouched)
