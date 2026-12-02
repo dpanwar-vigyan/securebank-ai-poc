@@ -94,7 +94,7 @@
     <a class="cta" href="https://github.com/dpanwar-vigyan/securebank-ai-poc/blob/main/BACKLOG.md" target="_blank" rel="noopener">Delivery backlog ↗</a>
   </div>
   <nav class="toc" aria-label="Contents">
-    <a href="#overview">Overview</a><a href="#lifecycles">Lifecycles</a><a href="#engines">Two engines</a><a href="#email">Email intake</a>
+    <a href="#overview">Overview</a><a href="#lifecycles">Lifecycles</a><a href="#engines">Two engines</a><a href="#twintrack">TwinTrack dial</a><a href="#email">Email intake</a>
     <a href="#box">Box AI</a><a href="#queues">Staff queues</a><a href="#data">Data &amp; APIs</a><a href="#guardrails">Guardrails</a><a href="#enterprise">Demo → enterprise</a><a href="#status">Status</a>
   </nav>
 </header>
@@ -265,6 +265,18 @@
     </tbody></table></div>
 </section>
 
+<!-- ── TwinTrack dial ───────────────────────────────────────────────────── -->
+<section id="twintrack">
+  <h2>TwinTrack — move to AI at the pace the business can absorb</h2>
+  <p class="sub">Two tracks run side by side: the human track operations already trusts, and an AI expressway. One dial in Admin decides how much work crosses over. It takes effect on the next step of every case, including cases already running.</p>
+  <div class="grid3">
+    <div class="card"><h3>Manual — the kill switch</h3><p>AI steps are paused. Vouchers are attached unchecked, complaints get a keyword screen only, and every case goes to a person. The workflows keep running, so nothing is lost: business continuity by design.</p></div>
+    <div class="card"><h3>Assist</h3><p>AI reads, checks and recommends. A person makes every decision. This is where operations builds trust in the recommendations before anything is automated.</p></div>
+    <div class="card"><h3>Express</h3><p>Low-risk cases — evidence supports the claim, up to $250 — are settled straight through. Everything else still goes to a person, with the recommendation attached.</p></div>
+  </div>
+  <p style="margin-top:12px">The durable workflow is the deterministic master in all three positions. AI, people, automation and third parties are steps it calls; if the model is unavailable (budget stop, throttling), triage falls back to rules and the case carries on.</p>
+</section>
+
 <!-- ── Email ────────────────────────────────────────────────────────────── -->
 <section id="email">
   <h2>Email vouchers — push, not polling</h2>
@@ -398,7 +410,7 @@
       <tr><td><span class="st done">Live</span></td><td><b>Phase 2 — Temporal case workflow.</b> One workflow per case: signals, Updates, voucher and deadline timers, routing. Fast demo time (a day lasts a minute).</td></tr>
       <tr><td><span class="st done">Live</span></td><td><b>Phase 3 — Orkes case workflow</b> on the same steps; engine chosen per case in Admin.</td></tr>
       <tr><td><span class="st next">Next</span></td><td><b>Phase 4 — Email intake and Box AI.</b> SES inbound, Box case folders, AI Extract and Ask.</td></tr>
-      <tr><td><span class="st next">Partly live</span></td><td><b>Phase 5 — Complaints.</b> Running on the same case workflow (triage, investigate, approve, 30-day clock); model-based triage and drafting to come.</td></tr>
+      <tr><td><span class="st next">Partly live</span></td><td><b>Phase 5 — Complaints.</b> Running on the same case workflow (Nova Lite triage with a rules fallback, investigate, approve, 30-day clock); model-drafted responses to come.</td></tr>
       <tr><td><span class="st todo">Optional</span></td><td><b>Phase 6 — Appian adapter</b> as a second inbox behind the work queue.</td></tr>
     </tbody></table></div>
 </section>

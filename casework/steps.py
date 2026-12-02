@@ -29,11 +29,22 @@ def _close(case: dict, outcome: str, note: str, by: str = "workflow") -> dict:
     return {"next": "close"}
 
 
+def _autonomy() -> str:
+    return store.settings().get("autonomy", "express")
+
+
 def _process_voucher(case: dict, voucher: dict, via: str) -> dict:
     cid = case["id"]
+    mode = _autonomy()
+    _log(cid, "voucher", f"Voucher ({voucher['doc_type'].lower()}) added to the case via {via}")
+    if mode == "manual":
+        # Kill switch: no automated evidence check. The workflow keeps running; people take over.
+        store.update_case(cid, voucher=voucher, compare=None, waiting_for=None, timer_at=None)
+        _log(cid, "route", "Kill switch on — automated evidence check paused → Disputes – investigation (manual review)")
+        return {"next": "task", "queue": "disputes"}
+
     cmp = rules.compare(case["reason"], case["txn"], voucher)
     store.update_case(cid, voucher=voucher, compare=cmp, waiting_for=None, timer_at=None)
-    _log(cid, "voucher", f"Voucher ({voucher['doc_type'].lower()}) added to the case via {via}")
     _log(cid, "ai", "Fields extracted: merchant, date, amount"
          + (", delivery" if case["reason"] == "goods_not_received" else "")
          + (", cancellation date" if case["reason"] == "subscription" else "")
@@ -41,6 +52,11 @@ def _process_voucher(case: dict, voucher: dict, via: str) -> dict:
     case = {**case, "voucher": voucher}
     route = rules.route_after_voucher(case, cmp)
     amt = case["txn"]["amount"]
+    verdict = "supports the claim" if cmp["supports"] else f"doesn’t support the claim ({cmp['why'].lower()})"
+    if mode == "assist":
+        queue = "chargeback" if route == "chargeback" else "disputes"
+        _log(cid, "route", f"Assist mode — recommendation only: evidence {verdict}. A person decides → {queue}")
+        return {"next": "task", "queue": queue}
     if route == "auto_refund":
         refund = rules.refund_amount(case)
         _log(cid, "route", f"Evidence supports the claim, {rules.money(amt)} ≤ ${rules.AUTO_REFUND_LIMIT:.0f} → auto-resolved, refund {rules.money(refund)}")
@@ -51,7 +67,7 @@ def _process_voucher(case: dict, voucher: dict, via: str) -> dict:
     if cmp["supports"]:
         _log(cid, "route", f"Evidence supports the claim, above ${rules.AUTO_REFUND_LIMIT:.0f} → Disputes – investigation")
     else:
-        _log(cid, "route", f"Evidence doesn’t support the claim ({cmp['why'].lower()}) → Disputes – investigation")
+        _log(cid, "route", f"Evidence {verdict} → Disputes – investigation")
     return {"next": "task", "queue": "disputes"}
 
 
@@ -70,9 +86,17 @@ def case_open(case_id: str, engine_ref: dict) -> dict:
     _log(case_id, "notify", "Acknowledgement sent to customer")
 
     if case["type"] == "complaint":
-        t = case["triage"]
-        _log(case_id, "ai", f"Triage: {t['category']} · {t['severity']}"
-             + (" · possible vulnerability — prioritised" if t["vulnerable"] else " · no vulnerability indicators"))
+        if _autonomy() == "manual":
+            t = {**case["triage"], "method": "rules"}
+            _log(case_id, "ai", f"Kill switch on — AI triage paused; keyword screen only: {t['severity']}"
+                 + (" · possible vulnerability — prioritised" if t["vulnerable"] else ""))
+        else:
+            t = rules.triage_llm(case["category"], case["description"], case.get("outcome", ""))
+            who = "AI triage (Nova Lite)" if t["method"] == "nova-lite" else "AI unavailable — keyword rules used"
+            _log(case_id, "ai", f"{who}: {t['severity']}"
+                 + (" · possible vulnerability — prioritised" if t["vulnerable"] else " · no vulnerability indicators")
+                 + (f" — {t['reason']}" if t.get("reason") else ""))
+        store.update_case(case_id, triage=t)
         return {"next": "task", "queue": "complaints"}
 
     if not REASONS[case["reason"]]["needs_voucher"]:

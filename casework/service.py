@@ -263,7 +263,7 @@ async def reset_demo() -> dict:
         except Exception as e:
             print(f"[cases] terminate {name} failed: {e}")
     removed = store.wipe()
-    store.save_settings(fast_time=False)
+    store.save_settings(fast_time=False, autonomy="express")
     seed_transactions()
     eng = engines.available()
     pick = lambda i: eng[i % len(eng)]

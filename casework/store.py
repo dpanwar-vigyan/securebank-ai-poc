@@ -201,7 +201,9 @@ def list_emails() -> list[dict]:
 
 
 # ── settings ──────────────────────────────────────────────────────────────────
-DEFAULT_SETTINGS = {"default_engine": "temporal", "fast_time": False}
+# autonomy is the TwinTrack dial: manual (kill switch — AI paused) | assist (AI recommends,
+# people decide) | express (low-risk cases straight through)
+DEFAULT_SETTINGS = {"default_engine": "temporal", "fast_time": False, "autonomy": "express"}
 
 
 def settings() -> dict:

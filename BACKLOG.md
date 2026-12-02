@@ -49,6 +49,12 @@ Design: [disputes/architecture.html](disputes/architecture.html) (online at askm
 - [x] Parity test `test_case_parity.py` — auto-refund, investigate → escalate → approve, email-later: same final state on both engines; `--timers` adds the voucher-wait lapse in fast time
 - [ ] Orkes: resolution-deadline timer not modelled (Temporal has it) — fork branch or scheduled sweep
 
+### TwinTrack automation dial (done 2026-12-02)
+- [x] Admin dial `autonomy`: **Manual** (kill switch — AI paused, every case to a person, workflows keep running) / **Assist** (AI recommends, a person decides) / **Express** (low-risk straight through)
+- [x] Applies at the next step of every case, including running ones; console shows a kill-switch / assist banner; reset restores Express
+- [ ] Per-step dial (e.g. triage on Express while refunds stay on Assist) and an auto-refund limit setting
+- [ ] LinkedIn video: sources in `linkedin/disputes-video/` (script, film.html, render/encode tooling)
+
 ### Phase 4 — Email intake and Box AI
 - [ ] SES inbound on a subdomain; MX record in Cloudflare (main domain mail untouched)
 - [ ] Inbound Lambda: parse MIME, correlate case, store voucher in the Box case folder, emit event
@@ -60,7 +66,7 @@ Design: [disputes/architecture.html](disputes/architecture.html) (online at askm
 ### Phase 5 — Complaints workflow
 - [x] Complaints flow on the same case workflow (both engines): triage → investigate → draft → team lead approval → final response
 - [x] 30-day final-response deadline (Temporal timer)
-- [ ] Model-based triage with Nova Lite (currently keyword rules — labelled as such in the console)
+- [x] Model-based triage with Nova Lite, as a workflow step; falls back to keyword rules if the model fails (2026-12-02)
 - [ ] Model-drafted response for the investigator to edit
 
 ### Phase 6 — Appian adapter (optional)

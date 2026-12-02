@@ -116,6 +116,13 @@
   .credit a { color: var(--ink-2); font-weight: 600; text-decoration: none; }
   .hide { display: none !important; }
   a.btn { text-decoration: none; display: inline-block; }
+  .modebar { font-size: 13px; padding: 8px 20px; }
+  .modebar.express { display: none; }
+  .modebar.assist { background: var(--amber-soft); color: var(--amber); border-bottom: 1px solid #f0d9ad; }
+  .modebar.manual { background: var(--bad); color: #fff; }
+  .seg.dial button { padding: 10px 22px; }
+  .seg button.on.kill { background: var(--bad); }
+  .dialpill { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--panel-2); color: var(--ink-2); white-space: nowrap; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1c1f24; color: #fff; padding: 12px 18px;
            border-radius: 10px; font-size: 14px; max-width: calc(100% - 32px); box-shadow: 0 6px 24px rgba(0,0,0,.2); z-index: 10; }
   .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid var(--panel-2); border-top-color: var(--ink);
@@ -152,13 +159,14 @@
   </label>
 </div></header>
 
+<div id="modebar" class="modebar express"></div>
 <div class="layout">
   <aside class="rail" id="rail"></aside>
   <section class="work" id="work"></section>
 </div>
 
 <div class="toast hide" id="toast" role="alert"></div>
-<script src="cases-api.js?v=3"></script>
+<script src="cases-api.js?v=4"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = AMB.esc;
@@ -265,7 +273,8 @@ async function openCase(id) {
 
 function renderCase() {
   const c = current;
-  if (!c || c.id !== ui.caseId) { ui.caseId = null; return renderQueue(); }
+  // the case is still loading (or a slower refresh landed first) — keep the selection, show progress
+  if (!c || c.id !== ui.caseId) { $('work').innerHTML = '<div class="empty"><span class="spin"></span>Opening ' + esc(ui.caseId) + '…</div>'; return; }
   const queueLabel = AMB.QUEUES[c.stage]?.label || ({ resolved: 'Resolved', declined: 'Declined', new: 'Starting…' })[c.stage] || c.stage;
   const facts = c.type === 'dispute'
     ? [['Customer', c.customer_name], ['Card', c.card], ['Amount', AMB.money(c.txn.amount)], ['Reason', AMB.REASONS[c.reason].short], ['Queue', queueLabel], ['Deadline', open(c) ? sla(c) : '—']]
@@ -315,7 +324,8 @@ function evidence(c) {
     <div class="sub" style="color:var(--ink-3)">Fields extracted (simulated — Box AI Extract in phase 4) · ${esc(v.note)}</div></div>`;
   if (c.compare) html += `<table class="cmp"><thead><tr><th>Check</th><th>Card</th><th>Voucher</th><th></th></tr></thead><tbody>
     ${c.compare.checks.map(k => `<tr><td>${k.label}</td><td>${esc(k.txn)}</td><td>${esc(k.voucher)}</td><td class="${k.ok ? 'ok' : 'no'}">${k.ok ? '✓' : '✗'}</td></tr>`).join('')}</tbody></table>
-    <div class="verdict ${c.compare.supports ? 'yes' : 'no'}"><b>${c.compare.supports ? 'Supports the claim' : 'Doesn’t support the claim'}:</b> ${esc(c.compare.why)}</div>`;
+    <div class="verdict ${c.compare.supports ? 'yes' : 'no'}"><b>${open(c) ? 'Recommendation — ' : ''}${c.compare.supports ? 'supports the claim' : 'doesn’t support the claim'}:</b> ${esc(c.compare.why)}</div>`;
+  else html += `<div class="verdict no"><b>No automated check.</b> The kill switch was on when this arrived — review the voucher manually.</div>`;
   return html;
 }
 
@@ -323,7 +333,7 @@ function complaintDetail(c) {
   const t = c.triage;
   return `<h3>Complaint</h3><div class="doc"><b>Customer says</b><div style="margin-top:4px">“${esc(c.description)}”</div>
     <div class="sub" style="color:var(--ink-3);margin-top:8px">Wants: ${esc(c.outcome || '—')} · Contact by ${esc(c.contact || 'email')}</div></div>
-    <div class="doc"><b>Triage</b> <span class="sub" style="color:var(--ink-3)">(${t.method === 'rules' ? 'rules — model triage in phase 5' : 'Nova Lite'})</span><dl class="kv" style="margin-top:6px"><dt>Category</dt><dd>${esc(t.category)}</dd><dt>Severity</dt><dd>${t.severity}</dd>
+    <div class="doc"><b>Triage</b> <span class="sub" style="color:var(--ink-3)">(${t.method === 'nova-lite' ? 'AI · Nova Lite' : t.method === 'rules-fallback' ? 'AI unavailable — keyword rules' : 'keyword rules — AI paused'})</span>${t.summary ? `<div style="margin:6px 0 2px">${esc(t.summary)}</div>` : ''}<dl class="kv" style="margin-top:6px"><dt>Category</dt><dd>${esc(t.category)}</dd><dt>Severity</dt><dd>${t.severity}</dd>
     <dt>Vulnerability</dt><dd>${t.vulnerable ? '<span class="tag vul">Possible — handle with care</span>' : 'No indicators'}</dd></dl></div>`;
 }
 
@@ -393,9 +403,15 @@ function renderLead() {
 
 // ── admin ───────────────────────────────────────────────────────────────────
 function renderAdmin() {
-  const s = data.settings, e = s.default_engine, orkesOn = data.engines.includes('orkes');
+  const s = data.settings, e = s.default_engine, a = s.autonomy || 'express', orkesOn = data.engines.includes('orkes');
   $('work').innerHTML = `<div class="head"><div><h1>Admin</h1><p>Demo settings — shared by everyone using the demo.</p></div></div>
     <div class="grid2">
+      <div class="panel" style="grid-column:1/-1"><h3>Automation dial — how far work moves onto the AI track</h3>
+        <div class="seg dial">
+          <button data-auto="manual" class="${a === 'manual' ? 'on kill' : ''}">Manual · kill switch</button>
+          <button data-auto="assist" class="${a === 'assist' ? 'on' : ''}">Assist</button>
+          <button data-auto="express" class="${a === 'express' ? 'on' : ''}">Express</button></div>
+        <p class="hint"><b>Manual:</b> AI steps are paused; every case goes to a person, and the workflows keep running — business continuity. <b>Assist:</b> AI reads, checks and recommends; a person makes every decision. <b>Express:</b> low-risk cases (evidence supports the claim, up to $250) are settled straight through; the rest go to people. Takes effect on the next step of every case, including ones already running.</p></div>
       <div class="panel"><h3>Orchestration engine for new cases</h3>
         <div class="seg"><button data-eng="temporal" class="${e === 'temporal' ? 'on' : ''}">Temporal</button><button data-eng="orkes" class="${e === 'orkes' ? 'on' : ''}" ${orkesOn ? '' : 'disabled title="Orkes arrives in phase 3"'}>Orkes${orkesOn ? '' : ' (soon)'}</button></div>
         <p class="hint">Applies to new disputes and complaints only. Cases already running stay on the engine they started on — a live workflow’s state lives inside that engine, so it can’t be moved mid-flight.</p></div>
@@ -409,6 +425,7 @@ function renderAdmin() {
     </div>`;
   const save = async body => { try { data.settings = await AMB.post('/work/admin/settings', body); render(); } catch (err) { toast(err.message); } };
   document.querySelectorAll('[data-eng]').forEach(b => b.onclick = () => save({ default_engine: b.dataset.eng }));
+  document.querySelectorAll('[data-auto]').forEach(b => b.onclick = () => save({ autonomy: b.dataset.auto }));
   $('fast').onchange = ev => save({ fast_time: ev.target.checked });
   $('simEmail').onclick = async () => { try { await AMB.post('/work/admin/simulate-email'); await load(); ui.view = 'queues'; ui.queue = 'triage'; render(); } catch (err) { toast(err.message); } };
   $('reset').onclick = async () => {
@@ -422,6 +439,10 @@ function renderAdmin() {
 function render() {
   document.querySelectorAll('.views button').forEach(b => b.classList.toggle('on', b.dataset.view === ui.view));
   renderRail();
+  const mode = data.settings.autonomy || 'express';
+  $('modebar').className = 'modebar ' + mode;
+  $('modebar').innerHTML = mode === 'manual' ? '<b>Kill switch on.</b> AI steps are paused — every case goes to a person. Workflows keep running.'
+    : mode === 'assist' ? '<b>Assist mode.</b> AI recommends; a person makes every decision.' : '';
   if (ui.view === 'lead') return renderLead();
   if (ui.view === 'admin') return renderAdmin();
   ui.caseId ? renderCase() : renderQueue();

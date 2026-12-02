@@ -151,6 +151,7 @@ async def link_email(email_id: str, req: StaffRequest):
 class SettingsRequest(BaseModel):
     default_engine: str | None = None
     fast_time: bool | None = None
+    autonomy: str | None = None
 
 
 @router.post("/work/admin/settings")
@@ -162,6 +163,10 @@ def save_settings(req: SettingsRequest):
         fields["default_engine"] = req.default_engine
     if req.fast_time is not None:
         fields["fast_time"] = req.fast_time
+    if req.autonomy is not None:
+        if req.autonomy not in ("manual", "assist", "express"):
+            raise HTTPException(status_code=400, detail="Unknown autonomy level")
+        fields["autonomy"] = req.autonomy
     return store.save_settings(**fields)
 
 

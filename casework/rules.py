@@ -94,3 +94,36 @@ def triage_rules(category: str, description: str, outcome: str) -> dict:
     high = vulnerable or bool(_HIGH.search(text))
     return {"category": category, "severity": "High" if high else ("Low" if category == "Service" else "Medium"),
             "vulnerable": vulnerable, "method": "rules"}
+
+
+def triage_llm(category: str, description: str, outcome: str) -> dict:
+    """Complaint triage by Nova Lite. Any failure falls back to the keyword rules, so the
+    workflow never stalls on the model (budget stop, throttling, bad JSON)."""
+    import json
+    import os
+    fallback = triage_rules(category, description, outcome)
+    prompt = (
+        "You triage customer complaints for a retail bank. Read the complaint and reply with JSON only:\n"
+        '{"severity": "High|Medium|Low", "vulnerable": true|false, "summary": "one plain sentence", '
+        '"reason": "why, in under 15 words"}\n'
+        "vulnerable = true if there are signs of financial hardship, illness, bereavement, family violence, "
+        "a scam, disability or similar. Severity High for vulnerability, fraud, legal or regulator threats.\n\n"
+        f"Category chosen by customer: {category}\nComplaint: {description[:1500]}\nWants: {outcome[:300]}"
+    )
+    try:
+        import boto3
+        client = boto3.client("bedrock-runtime", region_name=os.getenv("BEDROCK_REGION", "us-east-1"))
+        resp = client.invoke_model(
+            modelId=os.getenv("LLM_MODEL", "us.amazon.nova-lite-v1:0"), contentType="application/json",
+            body=json.dumps({"messages": [{"role": "user", "content": [{"text": prompt}]}],
+                             "inferenceConfig": {"maxTokens": 200, "temperature": 0.0}}))
+        raw = json.loads(resp["body"].read())["output"]["message"]["content"][0]["text"]
+        got = json.loads(re.search(r"\{.*\}", raw, re.DOTALL).group(0))
+        sev = str(got.get("severity", "")).title()
+        vulnerable = bool(got.get("vulnerable")) or fallback["vulnerable"]     # keyword screen stays as a safety net
+        return {"category": category, "severity": "High" if vulnerable else (sev if sev in ("High", "Medium", "Low") else fallback["severity"]),
+                "vulnerable": vulnerable, "summary": str(got.get("summary", ""))[:300],
+                "reason": str(got.get("reason", ""))[:160], "method": "nova-lite"}
+    except Exception as e:
+        print(f"[cases] triage model failed, using rules: {type(e).__name__}: {e}")
+        return {**fallback, "method": "rules-fallback"}
